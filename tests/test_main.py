@@ -190,9 +190,14 @@ def test_guardar_y_abrir_nivel_con_conexiones(qapp):
 
 def test_save_buttons_have_icons(qapp):
     window = MainWindow()
-    botones = {boton.text(): boton for boton in window.level_editor.findChildren(QPushButton)}
-    assert not botones["Guardar"].icon().isNull()
-    assert not botones["Guardar como"].icon().isNull()
+    paleta = {boton.text(): boton for boton in window.palette_editor.findChildren(QPushButton)}
+    nivel = {boton.text(): boton for boton in window.level_editor.findChildren(QPushButton)}
+    assert not nivel["Guardar"].icon().isNull()
+    assert not nivel["Guardar como"].icon().isNull()
+    assert not paleta["Guardar"].icon().isNull()
+    assert not paleta["Recargar"].icon().isNull()
+    assert not nivel["Limpiar"].icon().isNull()
+    assert not nivel["Recargar bloques"].icon().isNull()
 
 
 def test_palette_imagen_preview_y_persistencia(qapp, tmp_path):
@@ -311,3 +316,51 @@ def test_renderizar_nivel_imagen_grande_sin_redimensionar(qapp, tmp_path):
     assert (origen.red(), origen.green(), origen.blue()) == (0, 255, 0)
     desborde = imagen_q.pixelColor(main.TAM_BLOQUE + 8, main.TAM_BLOQUE + 8)
     assert (desborde.red(), desborde.green(), desborde.blue()) == (0, 255, 0)
+
+
+def test_ultimo_directorio_imagenes_se_recuerda(qapp):
+    window = MainWindow()
+    window.last_image_dir = "/tmp/imagenes"
+    window._save_preferences()
+
+    restored = MainWindow()
+    assert restored.last_image_dir == "/tmp/imagenes"
+
+
+def test_elegir_imagen_recuerda_directorio(qapp, monkeypatch, tmp_path):
+    window = MainWindow()
+    window.last_image_dir = "/tmp/imagenes_viejo"
+    ruta_imagen = tmp_path / "img.png"
+    ruta_imagen.write_bytes(b"")
+    directorios = []
+
+    def falso_get_open_file_name(parent, titulo, directorio, filtro):
+        directorios.append(directorio)
+        return str(ruta_imagen), ""
+
+    monkeypatch.setattr(main.QFileDialog, "getOpenFileName", falso_get_open_file_name)
+    window.palette_editor._elegir_imagen()
+
+    assert directorios == ["/tmp/imagenes_viejo"]
+    assert window.last_image_dir == str(tmp_path)
+
+
+def test_ultimo_nivel_se_abre_al_iniciar(qapp):
+    window = MainWindow()
+    editor = window.level_editor
+    editor._seleccionar_slot(2)
+    editor.canvas._pintar(QPoint(0, 0), False)
+    assert editor._guardar_en("recordado") is True
+    window._save_preferences()
+
+    restored = MainWindow()
+    assert restored.level_editor.nombre_nivel == "recordado"
+    assert restored.level_editor.matriz[0][0] == 2
+
+
+def test_sin_config_abre_nivel_mas_reciente(qapp):
+    window = MainWindow()
+    assert window.level_editor._guardar_en("reciente") is True
+
+    restored = MainWindow()
+    assert restored.level_editor.nombre_nivel == "reciente"

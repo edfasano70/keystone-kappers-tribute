@@ -9,7 +9,7 @@
     "tipo": "Platform",
     "colisionable": true,
     "imagen": "/home/ed/Desarrollo/games/keystone kappers/assets/NewSprite2.png",
-    "descripcion": "",
+    "descripcion": "Suelo",
     "redimensionar": true
   },
   "1": {
@@ -52,15 +52,15 @@
     "redimensionar": false
   },
   "4": {
-    "letra": "K",
+    "letra": "C",
     "color": [
+      165,
       85,
-      200,
-      90
+      215
     ],
-    "tipo": "Sprite",
+    "tipo": "Decorative",
     "colisionable": false,
-    "imagen": "",
+    "imagen": "/home/ed/Desarrollo/games/keystone kappers/assets/sprites/ciudad.png",
     "descripcion": "",
     "redimensionar": false
   },

@@ -2,6 +2,17 @@
 
 Editor de niveles para Keystone Kappers Tribute.
 
+## Capturas
+
+### Paleta de bloques
+![Pestaña Paleta](docs/paleta.png)
+
+### Editor de niveles
+![Pestaña Nivel](docs/nivel.png)
+
+### Vista previa del nivel
+![Vista previa del nivel](docs/vista_previa.png)
+
 Estructura plana: todo el código en `main_editor.py`, los recursos en `resources/` y
 `src/` reservado para futuros módulos.
 
@@ -44,7 +55,9 @@ ruff format .
 ## Persistencia
 
 La geometría de la ventana y el tema se guardan en `config.xml` en la raíz del proyecto
-(ignorado por git).
+(ignorado por git). También se recuerdan el último directorio usado para elegir imágenes y
+el último nivel abierto, que se carga automáticamente al iniciar (o el nivel guardado más
+reciente si todavía no hay ninguno registrado).
 
 La pestaña **Paleta** edita letra, color, tipo (`Sprite`, `Platform`, `Decorative`, etc.),
 colisionable, descripción e imagen (`.png`, `.gif`, `.jpeg`) de los 16 bloques (`0`-`9` y

@@ -543,9 +543,9 @@ class PaletteEditorWidget(QWidget):
         derecha.addLayout(paleta_grid)
 
         fila_botones = QHBoxLayout()
-        guardar_btn = QPushButton("Guardar")
+        guardar_btn = QPushButton(_icon("save"), "Guardar")
         guardar_btn.clicked.connect(self.guardar)
-        recargar_btn = QPushButton("Recargar")
+        recargar_btn = QPushButton(_icon("refresh"), "Recargar")
         recargar_btn.clicked.connect(self.recargar)
         fila_botones.addWidget(guardar_btn)
         fila_botones.addWidget(recargar_btn)
@@ -609,14 +609,18 @@ class PaletteEditorWidget(QWidget):
         self._actualizar_preview()
 
     def _elegir_imagen(self) -> None:
+        ventana = self.window()
+        directorio = getattr(ventana, "last_image_dir", "") or str(BASE_DIR)
         ruta, _ = QFileDialog.getOpenFileName(
             self,
             "Seleccionar imagen",
-            str(BASE_DIR),
+            directorio,
             "Imágenes (*.png *.gif *.jpeg *.jpg)",
         )
         if not ruta:
             return
+        if hasattr(ventana, "last_image_dir"):
+            ventana.last_image_dir = str(Path(ruta).parent)
         self.bloques[self.slot]["imagen"] = ruta
         self.imagen_input.setText(ruta)
         self._actualizar_preview()
@@ -869,10 +873,13 @@ class LevelPreviewDialog(QDialog):
 class LevelEditorWidget(QWidget):
     """Editor de niveles con nombre y conexiones."""
 
-    def __init__(self, parent=None) -> None:
+    def __init__(self, parent=None, nombre_inicial: str = "") -> None:
         super().__init__(parent)
         self.bloques = cargar_bloques()
-        nivel = cargar_nivel()
+        if nombre_inicial and ruta_nivel(nombre_inicial).is_file():
+            nivel = cargar_nivel(nombre_inicial)
+        else:
+            nivel = cargar_nivel()
         self.nombre_nivel = nivel["nombre"]
         self.matriz = nivel["matriz"]
         self.conexiones = nivel["conexiones"]
@@ -954,9 +961,9 @@ class LevelEditorWidget(QWidget):
         self.check_letras.toggled.connect(self._on_toggle_letras)
         controles.addWidget(self.check_letras)
 
-        limpiar_btn = QPushButton("Limpiar")
+        limpiar_btn = QPushButton(_icon("delete"), "Limpiar")
         limpiar_btn.clicked.connect(self.limpiar)
-        recargar_btn = QPushButton("Recargar bloques")
+        recargar_btn = QPushButton(_icon("refresh"), "Recargar bloques")
         recargar_btn.clicked.connect(self.recargar_bloques)
         controles.addWidget(limpiar_btn)
         controles.addWidget(recargar_btn)
@@ -1078,18 +1085,20 @@ class MainWindow(QMainWindow):
     def __init__(self) -> None:
         super().__init__()
         self.dark_mode = False
+        self.last_image_dir = ""
+        self.last_level = ""
         self.setWindowTitle(PROGRAM_TITLE)
         self.setWindowIcon(_logo_icon())
         self.resize(1000, 720)
-        self._build_central()
         self._build_menus()
         self._load_preferences()
+        self._build_central()
         self.statusBar().showMessage("Listo")
 
     def _build_central(self) -> None:
         self.tabs = QTabWidget()
         self.palette_editor = PaletteEditorWidget()
-        self.level_editor = LevelEditorWidget()
+        self.level_editor = LevelEditorWidget(nombre_inicial=self.last_level)
         self.palette_editor.bloques_actualizados.connect(self.level_editor.recargar_bloques)
         self.tabs.addTab(self._scroll(self.palette_editor), "Paleta")
         self.tabs.addTab(self.level_editor, "Nivel")
@@ -1140,14 +1149,25 @@ class MainWindow(QMainWindow):
         frame.moveCenter(screen.availableGeometry().center())
         self.move(frame.topLeft())
 
+    def _nivel_mas_reciente(self) -> str:
+        nombres = listar_niveles()
+        if not nombres:
+            return ""
+        try:
+            return max(nombres, key=lambda nombre: ruta_nivel(nombre).stat().st_mtime)
+        except OSError:
+            return nombres[0]
+
     def _load_preferences(self) -> None:
         if not CONFIG_FILE.exists():
             self._center()
+            self.last_level = self._nivel_mas_reciente()
             return
         try:
             root = ET.parse(CONFIG_FILE).getroot()
         except ET.ParseError:
             self._center()
+            self.last_level = self._nivel_mas_reciente()
             return
 
         window = root.find("window")
@@ -1163,6 +1183,10 @@ class MainWindow(QMainWindow):
         dark_mode = root.findtext("settings/dark_mode")
         if dark_mode is not None:
             self._apply_dark_mode(dark_mode.lower() == "true")
+        self.last_image_dir = root.findtext("settings/last_image_dir") or ""
+        self.last_level = root.findtext("settings/last_level") or ""
+        if not self.last_level:
+            self.last_level = self._nivel_mas_reciente()
 
     def _save_preferences(self) -> None:
         root = ET.Element(PROGRAM_NAME)
@@ -1173,6 +1197,9 @@ class MainWindow(QMainWindow):
         ET.SubElement(window, "height").text = str(self.height())
         settings = ET.SubElement(root, "settings")
         ET.SubElement(settings, "dark_mode").text = str(self.dark_mode).lower()
+        ET.SubElement(settings, "last_image_dir").text = self.last_image_dir
+        nivel = getattr(self, "level_editor", None)
+        ET.SubElement(settings, "last_level").text = getattr(nivel, "nombre_nivel", "")
         tree = ET.ElementTree(root)
         ET.indent(tree, space="  ")
         tree.write(CONFIG_FILE, encoding="utf-8", xml_declaration=True)
