@@ -1,0 +1,313 @@
+import json
+import xml.etree.ElementTree as ET
+
+from PyQt6.QtCore import QPoint, QSize
+from PyQt6.QtGui import QColor, QPixmap
+from PyQt6.QtWidgets import QLabel, QPushButton
+
+import main_editor as main
+from main_editor import AboutDialog, HelpDialog, MainWindow
+
+
+def _menu_titles(window):
+    return [action.text() for action in window.menuBar().actions()]
+
+
+def _action_texts(window, menu_index):
+    menu = window.menuBar().actions()[menu_index].menu()
+    return [action.text() for action in menu.actions()]
+
+
+def test_menus(qapp):
+    window = MainWindow()
+    assert _menu_titles(window) == ["Archivo", "Ver", "Ayuda"]
+
+
+def test_file_menu_has_exit(qapp):
+    window = MainWindow()
+    assert "Salir" in _action_texts(window, 0)
+
+
+def test_view_menu_has_dark_mode_toggle(qapp):
+    window = MainWindow()
+    assert "Alternar modo oscuro/claro" in _action_texts(window, 1)
+
+
+def test_help_menu_actions(qapp):
+    window = MainWindow()
+    assert _action_texts(window, 2) == ["Instrucciones", "Acerca de..."]
+
+
+def test_toggle_dark_mode(qapp):
+    window = MainWindow()
+    assert window.dark_mode is False
+    window.toggle_dark_mode()
+    assert window.dark_mode is True
+    assert window.styleSheet() != ""
+    window.toggle_dark_mode()
+    assert window.dark_mode is False
+    assert window.styleSheet() == ""
+
+
+def test_dialogs_construct(qapp):
+    assert AboutDialog(dark_mode=True).windowTitle() == "Acerca de"
+    assert HelpDialog().windowTitle() == "Instrucciones"
+
+
+def test_preferences_persisted(qapp):
+    window = MainWindow()
+    window.resize(333, 444)
+    window.move(11, 22)
+    window.toggle_dark_mode()
+    window._save_preferences()
+
+    root = ET.parse(main.CONFIG_FILE).getroot()
+    assert root.findtext("window/width") == "333"
+    assert root.findtext("window/height") == "444"
+    assert root.findtext("window/x") == "11"
+    assert root.findtext("window/y") == "22"
+    assert root.findtext("settings/dark_mode") == "true"
+
+    restored = MainWindow()
+    assert restored.width() == 333
+    assert restored.height() == 444
+    assert restored.dark_mode is True
+    assert restored.styleSheet() != ""
+
+
+def test_menu_actions_have_icons(qapp):
+    window = MainWindow()
+    for menu_index in range(3):
+        for action in window.menuBar().actions()[menu_index].menu().actions():
+            assert not action.icon().isNull(), action.text()
+
+
+def test_logo_used_as_app_icon(qapp):
+    assert main.LOGO_FILE.is_file()
+    assert not MainWindow().windowIcon().isNull()
+    assert not AboutDialog().windowIcon().isNull()
+
+
+def test_about_title_en_espanol_dos_lineas(qapp):
+    dialogo = AboutDialog()
+    textos = [etiqueta.text() for etiqueta in dialogo.findChildren(QLabel)]
+    assert main.ABOUT_TITLE == "Keystone Kappers\nEditor de Niveles"
+    assert main.ABOUT_TITLE in textos
+
+
+def test_palette_has_16_hex_blocks(qapp):
+    window = MainWindow()
+    selector = window.palette_editor.slot_selector
+    assert selector.count() == 16
+    assert [selector.itemText(i) for i in range(16)] == list("0123456789ABCDEF")
+    assert len(main.PALETA_RETRO) == 16
+    for bloque in window.palette_editor.bloques.values():
+        assert bloque["tipo"] in main.TIPOS_BLOQUE
+        assert bloque["colisionable"] is False
+        assert bloque["imagen"] == ""
+        assert bloque["descripcion"] == ""
+        assert bloque["redimensionar"] is False
+
+
+def test_palette_tipo_y_colisionable_persist(qapp, tmp_path):
+    window = MainWindow()
+    palette = window.palette_editor
+    assert palette.tipo_selector.count() == len(main.TIPOS_BLOQUE)
+    assert palette.tipo_selector.currentText() == main.TIPO_DEFAULT
+
+    palette.tipo_selector.setCurrentText("Enemy")
+    palette.colisionable_check.setChecked(True)
+    palette.descripcion_input.setText("Enemigo que patrulla")
+    palette.redimensionar_check.setChecked(True)
+    assert palette.bloques[palette.slot]["tipo"] == "Enemy"
+    assert palette.bloques[palette.slot]["colisionable"] is True
+    assert palette.bloques[palette.slot]["descripcion"] == "Enemigo que patrulla"
+    assert palette.bloques[palette.slot]["redimensionar"] is True
+
+    ruta = tmp_path / "bloques.json"
+    main.guardar_bloques(palette.bloques, ruta)
+    recargados = main.cargar_bloques(ruta)
+    assert recargados[palette.slot]["tipo"] == "Enemy"
+    assert recargados[palette.slot]["colisionable"] is True
+    assert recargados[palette.slot]["descripcion"] == "Enemigo que patrulla"
+    assert recargados[palette.slot]["redimensionar"] is True
+
+
+def test_level_starts_empty_and_paints_hex_block(qapp):
+    window = MainWindow()
+    for fila in window.level_editor.matriz:
+        assert all(valor == main.VACIO for valor in fila)
+
+    window.level_editor._seleccionar_slot(10)
+    window.level_editor.canvas._pintar(QPoint(0, 0), False)
+    assert window.level_editor.matriz[0][0] == 10
+    assert main.clave_bloque(window.level_editor.matriz[0][0]) == "A"
+
+    window.level_editor.canvas._pintar(QPoint(0, 0), True)
+    assert window.level_editor.matriz[0][0] == main.VACIO
+
+
+def test_nombre_nivel_valido():
+    assert main.nombre_nivel_valido("nivel1")
+    assert main.nombre_nivel_valido("nivel con espacios")
+    assert not main.nombre_nivel_valido("")
+    assert not main.nombre_nivel_valido("../fuera")
+    assert not main.nombre_nivel_valido("a/b")
+    assert not main.nombre_nivel_valido(".oculto")
+
+
+def test_guardar_y_abrir_nivel_con_conexiones(qapp):
+    window = MainWindow()
+    editor = window.level_editor
+    editor._seleccionar_slot(3)
+    editor.canvas._pintar(QPoint(0, 0), False)
+    editor.conexion_inputs["izquierda"].setText("nivel_oeste")
+    editor.conexion_inputs["derecha"].setText("nivel_este")
+    editor.conexion_inputs["arriba"].setText("nivel_norte")
+    editor.conexion_inputs["abajo"].setText("nivel_sur")
+
+    assert editor._guardar_en("nivel1") is True
+    ruta = main.ruta_nivel("nivel1")
+    assert ruta.is_file()
+    data = json.loads(ruta.read_text(encoding="utf-8"))
+    assert data["nombre"] == "nivel1"
+    assert data["matriz"][0][0] == 3
+    assert data["conexiones"] == {
+        "izquierda": "nivel_oeste",
+        "derecha": "nivel_este",
+        "arriba": "nivel_norte",
+        "abajo": "nivel_sur",
+    }
+    assert main.listar_niveles() == ["nivel1"]
+
+    editor.limpiar()
+    editor.conexion_inputs["izquierda"].setText("")
+    editor._aplicar_nivel(main.cargar_nivel("nivel1"))
+    assert editor.nombre_nivel == "nivel1"
+    assert editor.matriz[0][0] == 3
+    assert editor.conexion_inputs["izquierda"].text() == "nivel_oeste"
+
+
+def test_save_buttons_have_icons(qapp):
+    window = MainWindow()
+    botones = {boton.text(): boton for boton in window.level_editor.findChildren(QPushButton)}
+    assert not botones["Guardar"].icon().isNull()
+    assert not botones["Guardar como"].icon().isNull()
+
+
+def test_palette_imagen_preview_y_persistencia(qapp, tmp_path):
+    window = MainWindow()
+    palette = window.palette_editor
+    assert palette.bloques[palette.slot]["imagen"] == ""
+
+    ruta_imagen = tmp_path / "bloque.png"
+    pixmap = QPixmap(16, 16)
+    pixmap.fill(QColor(10, 20, 30))
+    assert pixmap.save(str(ruta_imagen))
+
+    palette.bloques[palette.slot]["imagen"] = str(ruta_imagen)
+    palette.imagen_input.setText(str(ruta_imagen))
+    palette._actualizar_preview()
+    assert not palette.thumbnail.pixmap().isNull()
+    assert palette.preview.text() == palette.bloques[palette.slot]["letra"]
+
+    palette.redimensionar_check.setChecked(True)
+    assert palette.thumbnail.pixmap().size() == QSize(32, 32)
+    palette.redimensionar_check.setChecked(False)
+    assert palette.thumbnail.pixmap().size() != QSize(32, 32)
+
+    palette._quitar_imagen()
+    assert palette.bloques[palette.slot]["imagen"] == ""
+    assert palette.imagen_input.text() == ""
+    assert palette.thumbnail.pixmap().isNull()
+
+    palette.bloques[palette.slot]["imagen"] = str(ruta_imagen)
+    ruta_json = tmp_path / "bloques.json"
+    main.guardar_bloques(palette.bloques, ruta_json)
+    recargados = main.cargar_bloques(ruta_json)
+    assert recargados[palette.slot]["imagen"] == str(ruta_imagen)
+
+
+def test_renderizar_nivel_incluye_imagenes_y_colores(qapp, tmp_path):
+    bloques = main.cargar_bloques()
+    ruta_imagen = tmp_path / "rojo.png"
+    pixmap = QPixmap(32, 32)
+    pixmap.fill(QColor(255, 0, 0))
+    assert pixmap.save(str(ruta_imagen))
+    bloques["1"]["imagen"] = str(ruta_imagen)
+    bloques["1"]["redimensionar"] = True
+
+    matriz = main.matriz_vacia()
+    matriz[0][0] = 1
+    matriz[0][1] = 2
+    imagen = main.renderizar_nivel(matriz, bloques)
+    assert imagen.size() == QSize(main.COLS * main.TAM_BLOQUE, main.FILAS * main.TAM_BLOQUE)
+
+    imagen_q = imagen.toImage()
+    centro = imagen_q.pixelColor(main.TAM_BLOQUE // 2, main.TAM_BLOQUE // 2)
+    assert (centro.red(), centro.green(), centro.blue()) == (255, 0, 0)
+
+    color_bloque = bloques["2"]["color"]
+    borde = imagen_q.pixelColor(main.TAM_BLOQUE + 2, 2)
+    assert (borde.red(), borde.green(), borde.blue()) == tuple(color_bloque)
+
+    vacio = imagen_q.pixelColor(2, main.TAM_BLOQUE + 2)
+    assert (vacio.red(), vacio.green(), vacio.blue()) == (18, 18, 24)
+
+
+def test_level_has_preview_button(qapp):
+    window = MainWindow()
+    boton = next(
+        (
+            boton
+            for boton in window.level_editor.findChildren(QPushButton)
+            if boton.text() == "Vista previa"
+        ),
+        None,
+    )
+    assert boton is not None
+    assert not boton.icon().isNull()
+
+
+def test_renderizar_nivel_con_imagen_no_dibuja_bloque(qapp, tmp_path):
+    bloques = main.cargar_bloques()
+    ruta_imagen = tmp_path / "ancha.png"
+    pixmap = QPixmap(32, 16)
+    pixmap.fill(QColor(0, 0, 255))
+    assert pixmap.save(str(ruta_imagen))
+    bloques["3"]["imagen"] = str(ruta_imagen)
+    bloques["3"]["redimensionar"] = False
+    bloques["3"]["color"] = [255, 0, 0]
+
+    matriz = main.matriz_vacia()
+    matriz[0][0] = 3
+    imagen = main.renderizar_nivel(matriz, bloques)
+    imagen_q = imagen.toImage()
+
+    arriba = imagen_q.pixelColor(main.TAM_BLOQUE // 2, 2)
+    assert (arriba.red(), arriba.green(), arriba.blue()) == (18, 18, 24)
+    esquina = imagen_q.pixelColor(0, 0)
+    assert (esquina.red(), esquina.green(), esquina.blue()) == (18, 18, 24)
+    centro = imagen_q.pixelColor(main.TAM_BLOQUE // 2, main.TAM_BLOQUE // 2)
+    assert (centro.red(), centro.green(), centro.blue()) == (0, 0, 255)
+
+
+def test_renderizar_nivel_imagen_grande_sin_redimensionar(qapp, tmp_path):
+    bloques = main.cargar_bloques()
+    ruta_imagen = tmp_path / "grande.png"
+    pixmap = QPixmap(64, 48)
+    pixmap.fill(QColor(0, 255, 0))
+    assert pixmap.save(str(ruta_imagen))
+    bloques["4"]["imagen"] = str(ruta_imagen)
+    bloques["4"]["redimensionar"] = False
+    bloques["4"]["color"] = [255, 0, 0]
+
+    matriz = main.matriz_vacia()
+    matriz[0][0] = 4
+    imagen = main.renderizar_nivel(matriz, bloques)
+    imagen_q = imagen.toImage()
+
+    origen = imagen_q.pixelColor(0, 0)
+    assert (origen.red(), origen.green(), origen.blue()) == (0, 255, 0)
+    desborde = imagen_q.pixelColor(main.TAM_BLOQUE + 8, main.TAM_BLOQUE + 8)
+    assert (desborde.red(), desborde.green(), desborde.blue()) == (0, 255, 0)

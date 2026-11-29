@@ -1,0 +1,210 @@
+{
+  "0": {
+    "letra": "P",
+    "color": [
+      85,
+      200,
+      90
+    ],
+    "tipo": "Platform",
+    "colisionable": true,
+    "imagen": "/home/ed/Desarrollo/games/keystone kappers/assets/NewSprite2.png",
+    "descripcion": "",
+    "redimensionar": true
+  },
+  "1": {
+    "letra": "K",
+    "color": [
+      225,
+      195,
+      55
+    ],
+    "tipo": "Sprite",
+    "colisionable": true,
+    "imagen": "/home/ed/Desarrollo/games/keystone kappers/assets/sprites/cop_rest.gif",
+    "descripcion": "Officer Kelly",
+    "redimensionar": true
+  },
+  "2": {
+    "letra": "P",
+    "color": [
+      215,
+      50,
+      65
+    ],
+    "tipo": "Sprite",
+    "colisionable": true,
+    "imagen": "/home/ed/Desarrollo/games/keystone kappers/assets/sprites/pelota.png",
+    "descripcion": "Pelota que rebota",
+    "redimensionar": true
+  },
+  "3": {
+    "letra": "L",
+    "color": [
+      45,
+      130,
+      220
+    ],
+    "tipo": "Decorative",
+    "colisionable": false,
+    "imagen": "/home/ed/Desarrollo/games/keystone kappers/assets/sprites/LogoActivision.png",
+    "descripcion": "Logo Activision",
+    "redimensionar": false
+  },
+  "4": {
+    "letra": "K",
+    "color": [
+      85,
+      200,
+      90
+    ],
+    "tipo": "Sprite",
+    "colisionable": false,
+    "imagen": "",
+    "descripcion": "",
+    "redimensionar": false
+  },
+  "5": {
+    "letra": "X",
+    "color": [
+      255,
+      50,
+      150
+    ],
+    "tipo": "Sprite",
+    "colisionable": false,
+    "imagen": "",
+    "descripcion": "",
+    "redimensionar": false
+  },
+  "6": {
+    "letra": "6",
+    "color": [
+      240,
+      240,
+      240
+    ],
+    "tipo": "Sprite",
+    "colisionable": false,
+    "imagen": "",
+    "descripcion": "",
+    "redimensionar": false
+  },
+  "7": {
+    "letra": "7",
+    "color": [
+      55,
+      65,
+      85
+    ],
+    "tipo": "Sprite",
+    "colisionable": false,
+    "imagen": "",
+    "descripcion": "",
+    "redimensionar": false
+  },
+  "8": {
+    "letra": "8",
+    "color": [
+      255,
+      105,
+      180
+    ],
+    "tipo": "Sprite",
+    "colisionable": false,
+    "imagen": "",
+    "descripcion": "",
+    "redimensionar": false
+  },
+  "9": {
+    "letra": "9",
+    "color": [
+      0,
+      200,
+      200
+    ],
+    "tipo": "Sprite",
+    "colisionable": false,
+    "imagen": "",
+    "descripcion": "",
+    "redimensionar": false
+  },
+  "A": {
+    "letra": "A",
+    "color": [
+      180,
+      230,
+      70
+    ],
+    "tipo": "Sprite",
+    "colisionable": false,
+    "imagen": "",
+    "descripcion": "",
+    "redimensionar": false
+  },
+  "B": {
+    "letra": "B",
+    "color": [
+      140,
+      90,
+      55
+    ],
+    "tipo": "Sprite",
+    "colisionable": false,
+    "imagen": "",
+    "descripcion": "",
+    "redimensionar": false
+  },
+  "C": {
+    "letra": "C",
+    "color": [
+      0,
+      150,
+      130
+    ],
+    "tipo": "Sprite",
+    "colisionable": false,
+    "imagen": "",
+    "descripcion": "",
+    "redimensionar": false
+  },
+  "D": {
+    "letra": "D",
+    "color": [
+      25,
+      45,
+      120
+    ],
+    "tipo": "Sprite",
+    "colisionable": false,
+    "imagen": "",
+    "descripcion": "",
+    "redimensionar": false
+  },
+  "E": {
+    "letra": "E",
+    "color": [
+      250,
+      220,
+      90
+    ],
+    "tipo": "Sprite",
+    "colisionable": false,
+    "imagen": "",
+    "descripcion": "",
+    "redimensionar": false
+  },
+  "F": {
+    "letra": "F",
+    "color": [
+      15,
+      15,
+      20
+    ],
+    "tipo": "Sprite",
+    "colisionable": false,
+    "imagen": "",
+    "descripcion": "",
+    "redimensionar": false
+  }
+}
