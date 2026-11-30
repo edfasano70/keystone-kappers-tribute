@@ -52,7 +52,6 @@ EXTENSIONES_IMAGEN = {".png", ".gif", ".jpeg", ".jpg"}
 NIVEL_INICIAL = "nivel1"
 
 COLOR_FONDO_INICIAL = (50, 205, 50)
-COLOR_BORDE = (38, 38, 48)
 COLOR_BARRAS = (0, 0, 0)
 
 VELOCIDAD = 200.0
@@ -70,10 +69,6 @@ def _a_bool(valor) -> bool:
     if isinstance(valor, str):
         return valor.strip().lower() in {"true", "1", "si", "sí", "yes"}
     return bool(valor)
-
-
-def _color_contraste(color: tuple[int, int, int]) -> tuple[int, int, int]:
-    return (25, 25, 30) if sum(color) > 420 else (245, 245, 245)
 
 
 def _normalizar_bloque(clave: str, datos, indice: int) -> dict:
@@ -207,7 +202,6 @@ def calcular_destino(ancho_ventana: int, alto_ventana: int) -> tuple[int, int, i
 @dataclass
 class Pelota:
     x: float
-    base_y: float
     y: float
     vy: float
     vx: float
@@ -233,9 +227,8 @@ class Juego:
                     self.pelotas.append(
                         Pelota(
                             x=float(col * TAM_BLOQUE),
-                            base_y=float(fila * TAM_BLOQUE),
                             y=float(fila * TAM_BLOQUE),
-                            vy=-VELOCIDAD_SALTO,
+                            vy=0.0,
                             vx=VELOCIDAD_LATERAL_PELOTA,
                         )
                     )
@@ -245,7 +238,6 @@ class Juego:
         self.acumulado_y = 0.0
         self.invertido_horizontal = False
         self.teclas: set[int] = set()
-        self.fuente = pygame.font.SysFont("monospace", 18, bold=True)
         self.sonidos = self._cargar_sonidos()
         sonido_paso = self.sonidos.get("step")
         duracion_paso = sonido_paso.get_length() if sonido_paso is not None else 0.0
@@ -256,6 +248,12 @@ class Juego:
         self.superficie_pelota, self.offset_pelota = self.superficies_bloques.get(
             CLAVE_PELOTA, (None, (0, 0))
         )
+        if self.superficie_pelota is not None:
+            self.mascara_pelota = pygame.mask.from_surface(self.superficie_pelota, threshold=0)
+            self.offset_colision_pelota = self.offset_pelota
+        else:
+            self.mascara_pelota = pygame.Mask((TAM_BLOQUE, TAM_BLOQUE), fill=True)
+            self.offset_colision_pelota = (0, 0)
         self.superficie_jugador, self.offset_jugador = self.superficies_bloques.get(
             self.clave_jugador, (None, (0, 0))
         )
@@ -287,6 +285,8 @@ class Juego:
         self.tiempo_frame_salto = 0.0
         self.en_aire = False
         self.caminando = False
+        self.mascara_jugador, self.offset_colision_jugador = self._construir_mascara_jugador()
+        self.mascara_colision = self._construir_mascara_colision()
         self.fondo = self._renderizar_fondo()
         self.superficie_juego = pygame.Surface((ANCHO, ALTO)).convert()
         self.superficie_escalada: pygame.Surface | None = None
@@ -364,6 +364,48 @@ class Juego:
                 preparadas[clave] = (imagen, offset)
         return preparadas
 
+    def _construir_mascara_jugador(self) -> tuple[pygame.Mask, tuple[int, int]]:
+        mascara = pygame.Mask((TAM_BLOQUE, TAM_BLOQUE))
+        for frames in (
+            self.frames_reposo,
+            self.frames_reposo_espejo,
+            self.frames_carrera,
+            self.frames_carrera_espejo,
+            self.frames_salto,
+            self.frames_salto_espejo,
+        ):
+            for frame in frames:
+                mascara.draw(pygame.mask.from_surface(frame, threshold=0), (0, 0))
+        if mascara.count():
+            return mascara, (0, 0)
+        if self.superficie_jugador is not None:
+            return (
+                pygame.mask.from_surface(self.superficie_jugador, threshold=0),
+                self.offset_jugador,
+            )
+        return pygame.Mask((TAM_BLOQUE, TAM_BLOQUE), fill=True), (0, 0)
+
+    def _construir_mascara_colision(self) -> pygame.Mask:
+        superficie = pygame.Surface((ANCHO, ALTO), pygame.SRCALPHA)
+        superficie.fill((0, 0, 0, 0))
+        for fila in range(FILAS):
+            for col in range(COLS):
+                valor = self.matriz[fila][col]
+                if valor == VACIO:
+                    continue
+                clave = CLAVES_BLOQUE[valor]
+                bloque = self.bloques[clave]
+                if not bloque["colisionable"]:
+                    continue
+                rect = pygame.Rect(col * TAM_BLOQUE, fila * TAM_BLOQUE, TAM_BLOQUE, TAM_BLOQUE)
+                preparada = self.superficies_bloques.get(clave)
+                if preparada is not None:
+                    imagen, offset = preparada
+                    superficie.blit(imagen, (rect.x + offset[0], rect.y + offset[1]))
+                else:
+                    superficie.fill((255, 255, 255, 255), rect)
+        return pygame.mask.from_surface(superficie, threshold=0)
+
     def _renderizar_fondo(self) -> pygame.Surface:
         fondo = pygame.Surface((ANCHO, ALTO)).convert()
         fondo.fill(self.color_fondo)
@@ -381,33 +423,39 @@ class Juego:
                     imagen, offset = preparada
                     imagenes.append((imagen, rect.x + offset[0], rect.y + offset[1]))
                     continue
-                color = bloque["color"]
-                pygame.draw.rect(fondo, color, rect)
-                texto = self.fuente.render(str(bloque["letra"])[:1], True, _color_contraste(color))
-                fondo.blit(texto, texto.get_rect(center=rect.center))
+                pygame.draw.rect(fondo, bloque["color"], rect)
         for imagen, x, y in imagenes:
             fondo.blit(imagen, (x, y))
         return fondo
 
-    def _bloque_solido(self, fila: int, col: int) -> bool:
-        if not (0 <= fila < FILAS and 0 <= col < COLS):
-            return True
-        valor = self.matriz[fila][col]
-        if valor == VACIO:
-            return False
-        bloque = self.bloques[CLAVES_BLOQUE[valor]]
-        return bool(bloque["colisionable"])
-
     def _colision(self, x: int, y: int) -> bool:
-        col_ini = x // TAM_BLOQUE
-        col_fin = (x + TAM_BLOQUE - 1) // TAM_BLOQUE
-        fila_ini = y // TAM_BLOQUE
-        fila_fin = (y + TAM_BLOQUE - 1) // TAM_BLOQUE
-        for fila in range(fila_ini, fila_fin + 1):
-            for col in range(col_ini, col_fin + 1):
-                if self._bloque_solido(fila, col):
-                    return True
+        if x < 0 or y < 0 or x + TAM_BLOQUE > ANCHO or y + TAM_BLOQUE > ALTO:
+            return True
+        offset_x, offset_y = self.offset_colision_jugador
+        origen_x = x + offset_x
+        origen_y = y + offset_y
+        if self.mascara_colision.overlap(self.mascara_jugador, (origen_x, origen_y)) is not None:
+            return True
+        offset_pelota_x, offset_pelota_y = self.offset_colision_pelota
+        for pelota in self.pelotas:
+            pelota_x = int(round(pelota.x)) + offset_pelota_x
+            pelota_y = int(round(pelota.y)) + offset_pelota_y
+            if (
+                self.mascara_pelota.overlap(
+                    self.mascara_jugador,
+                    (origen_x - pelota_x, origen_y - pelota_y),
+                )
+                is not None
+            ):
+                return True
         return False
+
+    def _colision_pelota(self, x: int, y: int) -> bool:
+        offset_x, offset_y = self.offset_colision_pelota
+        return (
+            self.mascara_colision.overlap(self.mascara_pelota, (x + offset_x, y + offset_y))
+            is not None
+        )
 
     def _mover_pixeles(self, dx: int, dy: int) -> tuple[int, int]:
         hechos_x = 0
@@ -466,11 +514,20 @@ class Juego:
                 pelota.x += ANCHO
             elif pelota.x >= ANCHO:
                 pelota.x -= ANCHO
+
             pelota.vy += GRAVEDAD * dt
-            pelota.y += pelota.vy * dt
-            if pelota.y >= pelota.base_y:
-                pelota.y = pelota.base_y
-                pelota.vy = -VELOCIDAD_SALTO
+            dy = pelota.vy * dt
+            pasos = max(1, int(math.ceil(abs(dy))))
+            paso = dy / pasos
+            for _ in range(pasos):
+                nuevo_y = pelota.y + paso
+                if self._colision_pelota(int(round(pelota.x)), int(round(nuevo_y))):
+                    if pelota.vy > 0:
+                        pelota.vy = -VELOCIDAD_SALTO
+                    else:
+                        pelota.vy = 0.0
+                    break
+                pelota.y = nuevo_y
 
     def _actualizar(self, dt: float) -> None:
         self._actualizar_pelotas(dt)
@@ -587,10 +644,6 @@ class Juego:
             bloque = self.bloques[CLAVE_PELOTA]
             rect = pygame.Rect(x, y, TAM_BLOQUE, TAM_BLOQUE)
             pygame.draw.rect(superficie, bloque["color"], rect)
-            texto = self.fuente.render(
-                str(bloque["letra"])[:1], True, _color_contraste(bloque["color"])
-            )
-            superficie.blit(texto, texto.get_rect(center=rect.center))
 
     def _dibujar_jugador(self, superficie: pygame.Surface) -> None:
         if self.en_aire and self.frames_salto:
@@ -617,13 +670,11 @@ class Juego:
             superficie.blit(imagen, (self.x + offset_x, self.y + offset_y))
             return
         bloque = self.bloques[self.clave_jugador]
-        rect = pygame.Rect(self.x, self.y, TAM_BLOQUE, TAM_BLOQUE)
-        pygame.draw.rect(superficie, bloque["color"], rect)
-        texto = self.fuente.render(
-            str(bloque["letra"])[:1], True, _color_contraste(bloque["color"])
+        pygame.draw.rect(
+            superficie,
+            bloque["color"],
+            pygame.Rect(self.x, self.y, TAM_BLOQUE, TAM_BLOQUE),
         )
-        superficie.blit(texto, texto.get_rect(center=rect.center))
-        pygame.draw.rect(superficie, COLOR_BORDE, rect, 1)
 
     def _dibujar(self) -> None:
         self.superficie_juego.blit(self.fondo, (0, 0))

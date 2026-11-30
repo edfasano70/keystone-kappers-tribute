@@ -809,15 +809,6 @@ def renderizar_nivel(
                 continue
             color = bloque.get("color", [150, 150, 150])
             painter.fillRect(rect, QColor(color[0], color[1], color[2]))
-            painter.setPen(_color_contraste(color))
-            painter.setFont(QFont("monospace", 12, QFont.Weight.Bold))
-            painter.drawText(
-                rect,
-                Qt.AlignmentFlag.AlignCenter,
-                str(bloque.get("letra", "?"))[:1],
-            )
-            painter.setPen(QColor(30, 30, 38))
-            painter.drawRect(rect)
     for rect, imagen, bloque in imagenes:
         if bloque.get("redimensionar"):
             escalada = imagen.scaled(
@@ -1102,7 +1093,16 @@ class LevelEditorWidget(QWidget):
                 return
         self._guardar_en(nombre)
 
+    def _sincronizar_bloques_paleta(self) -> None:
+        palette = getattr(self.window(), "palette_editor", None)
+        if palette is None:
+            return
+        self.bloques = palette.bloques
+        self._actualizar_slots()
+        self.canvas.update()
+
     def vista_previa(self) -> None:
+        self._sincronizar_bloques_paleta()
         pixmap = renderizar_nivel(self.matriz, self.bloques, self.fondo)
         ventana = self.window()
         dark_mode = bool(getattr(ventana, "dark_mode", False))

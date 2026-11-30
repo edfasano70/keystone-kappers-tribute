@@ -208,6 +208,12 @@ def test_palette_imagen_preview_y_persistencia(qapp, tmp_path):
     palette = window.palette_editor
     assert palette.bloques[palette.slot]["imagen"] == ""
 
+    palette.rgb_spins[0].setValue(1)
+    palette.rgb_spins[1].setValue(2)
+    palette.rgb_spins[2].setValue(3)
+    window.level_editor._sincronizar_bloques_paleta()
+    assert window.level_editor.bloques[palette.slot]["color"] == [1, 2, 3]
+
     ruta_imagen = tmp_path / "bloque.png"
     pixmap = QPixmap(16, 16)
     pixmap.fill(QColor(10, 20, 30))
