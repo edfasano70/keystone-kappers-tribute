@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "Editor de niveles para Keystone Kappers Tribute"
 readme = "README.md"
 requires-python = ">=3.10"
-dependencies = ["PyQt6>=6.6"]
+dependencies = ["PyQt6>=6.6", "pygame>=2.5", "Pillow>=10"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.6"]

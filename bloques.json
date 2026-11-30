@@ -21,7 +21,7 @@
     ],
     "tipo": "Sprite",
     "colisionable": true,
-    "imagen": "/home/ed/Desarrollo/games/keystone kappers/assets/sprites/cop_rest.gif",
+    "imagen": "/home/ed/Desarrollo/python/keystone/assets/sprites/k_rest.gif",
     "descripcion": "Officer Kelly",
     "redimensionar": true
   },
@@ -34,7 +34,7 @@
     ],
     "tipo": "Sprite",
     "colisionable": true,
-    "imagen": "/home/ed/Desarrollo/games/keystone kappers/assets/sprites/pelota.png",
+    "imagen": "/home/ed/Desarrollo/python/keystone/assets/sprites/ball.gif",
     "descripcion": "Pelota que rebota",
     "redimensionar": true
   },
@@ -60,7 +60,7 @@
     ],
     "tipo": "Decorative",
     "colisionable": false,
-    "imagen": "/home/ed/Desarrollo/games/keystone kappers/assets/sprites/ciudad.png",
+    "imagen": "/home/ed/Desarrollo/python/keystone/assets/sprites/city.png",
     "descripcion": "",
     "redimensionar": false
   },

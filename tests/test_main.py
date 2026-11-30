@@ -165,6 +165,7 @@ def test_guardar_y_abrir_nivel_con_conexiones(qapp):
     editor.conexion_inputs["derecha"].setText("nivel_este")
     editor.conexion_inputs["arriba"].setText("nivel_norte")
     editor.conexion_inputs["abajo"].setText("nivel_sur")
+    editor.fondo = [12, 34, 56]
 
     assert editor._guardar_en("nivel1") is True
     ruta = main.ruta_nivel("nivel1")
@@ -178,6 +179,7 @@ def test_guardar_y_abrir_nivel_con_conexiones(qapp):
         "arriba": "nivel_norte",
         "abajo": "nivel_sur",
     }
+    assert data["fondo"] == [12, 34, 56]
     assert main.listar_niveles() == ["nivel1"]
 
     editor.limpiar()
@@ -186,6 +188,7 @@ def test_guardar_y_abrir_nivel_con_conexiones(qapp):
     assert editor.nombre_nivel == "nivel1"
     assert editor.matriz[0][0] == 3
     assert editor.conexion_inputs["izquierda"].text() == "nivel_oeste"
+    assert editor.fondo == [12, 34, 56]
 
 
 def test_save_buttons_have_icons(qapp):
@@ -257,7 +260,11 @@ def test_renderizar_nivel_incluye_imagenes_y_colores(qapp, tmp_path):
     assert (borde.red(), borde.green(), borde.blue()) == tuple(color_bloque)
 
     vacio = imagen_q.pixelColor(2, main.TAM_BLOQUE + 2)
-    assert (vacio.red(), vacio.green(), vacio.blue()) == (18, 18, 24)
+    assert (vacio.red(), vacio.green(), vacio.blue()) == main.COLOR_FONDO_INICIAL
+
+    imagen_fondo = main.renderizar_nivel(matriz, bloques, [1, 2, 3])
+    fondo_q = imagen_fondo.toImage().pixelColor(2, main.TAM_BLOQUE + 2)
+    assert (fondo_q.red(), fondo_q.green(), fondo_q.blue()) == (1, 2, 3)
 
 
 def test_level_has_preview_button(qapp):
@@ -290,9 +297,9 @@ def test_renderizar_nivel_con_imagen_no_dibuja_bloque(qapp, tmp_path):
     imagen_q = imagen.toImage()
 
     arriba = imagen_q.pixelColor(main.TAM_BLOQUE // 2, 2)
-    assert (arriba.red(), arriba.green(), arriba.blue()) == (18, 18, 24)
+    assert (arriba.red(), arriba.green(), arriba.blue()) == main.COLOR_FONDO_INICIAL
     esquina = imagen_q.pixelColor(0, 0)
-    assert (esquina.red(), esquina.green(), esquina.blue()) == (18, 18, 24)
+    assert (esquina.red(), esquina.green(), esquina.blue()) == main.COLOR_FONDO_INICIAL
     centro = imagen_q.pixelColor(main.TAM_BLOQUE // 2, main.TAM_BLOQUE // 2)
     assert (centro.red(), centro.green(), centro.blue()) == (0, 0, 255)
 

@@ -19,6 +19,7 @@ from PyQt6.QtGui import (
 from PyQt6.QtWidgets import (
     QApplication,
     QCheckBox,
+    QColorDialog,
     QComboBox,
     QDialog,
     QFileDialog,
@@ -63,6 +64,7 @@ FILAS = 15
 NUM_BLOQUES = 16
 VACIO = -1
 CLAVES_BLOQUE = [format(numero, "X") for numero in range(NUM_BLOQUES)]
+COLOR_FONDO_INICIAL = (50, 205, 50)
 
 PALETA_RETRO = [
     (210, 95, 25),
@@ -251,20 +253,36 @@ def _normalizar_conexiones(data) -> dict[str, str]:
     return normal
 
 
+def _normalizar_color_fondo(valor) -> list[int]:
+    if not isinstance(valor, (list, tuple)) or len(valor) < 3:
+        return list(COLOR_FONDO_INICIAL)
+    try:
+        return [max(0, min(255, int(canal))) for canal in list(valor)[:3]]
+    except (TypeError, ValueError):
+        return list(COLOR_FONDO_INICIAL)
+
+
 def normalizar_nivel(data) -> dict:
     if _matriz_valida(data):
-        return {"nombre": "", "matriz": data, "conexiones": conexiones_vacias()}
+        return {
+            "nombre": "",
+            "matriz": data,
+            "conexiones": conexiones_vacias(),
+            "fondo": list(COLOR_FONDO_INICIAL),
+        }
     nombre = ""
     matriz = matriz_vacia()
     conexiones = conexiones_vacias()
+    fondo = list(COLOR_FONDO_INICIAL)
     if isinstance(data, dict):
         candidata = data.get("matriz")
         if _matriz_valida(candidata):
             matriz = candidata
         conexiones = _normalizar_conexiones(data.get("conexiones"))
+        fondo = _normalizar_color_fondo(data.get("fondo"))
         if isinstance(data.get("nombre"), str):
             nombre = data["nombre"]
-    return {"nombre": nombre, "matriz": matriz, "conexiones": conexiones}
+    return {"nombre": nombre, "matriz": matriz, "conexiones": conexiones, "fondo": fondo}
 
 
 def ruta_nivel(nombre: str) -> Path:
@@ -308,6 +326,7 @@ def guardar_nivel(nivel: dict, nombre: str | None = None) -> Path:
         "nombre": nombre,
         "matriz": matriz,
         "conexiones": _normalizar_conexiones(nivel.get("conexiones")),
+        "fondo": _normalizar_color_fondo(nivel.get("fondo")),
     }
     NIVELES_DIR.mkdir(parents=True, exist_ok=True)
     ruta = ruta_nivel(nombre)
@@ -714,12 +733,13 @@ class LevelCanvas(QWidget):
 
     def paintEvent(self, event) -> None:
         painter = QPainter(self)
+        color_fondo = QColor(*self.editor.fondo)
         for fila in range(FILAS):
             for col in range(COLS):
                 valor = self.editor.matriz[fila][col]
                 rect = QRect(col * TAM_BLOQUE, fila * TAM_BLOQUE, TAM_BLOQUE, TAM_BLOQUE)
                 if valor == VACIO:
-                    painter.fillRect(rect, QColor(18, 18, 24))
+                    painter.fillRect(rect, color_fondo)
                     painter.setPen(QColor(38, 38, 48))
                     painter.drawRect(rect)
                     continue
@@ -763,9 +783,12 @@ class LevelCanvas(QWidget):
             self._pintar(event.position().toPoint(), True)
 
 
-def renderizar_nivel(matriz: list[list[int]], bloques: dict) -> QPixmap:
+def renderizar_nivel(
+    matriz: list[list[int]], bloques: dict, fondo: list[int] | None = None
+) -> QPixmap:
     pixmap = QPixmap(COLS * TAM_BLOQUE, FILAS * TAM_BLOQUE)
-    pixmap.fill(QColor(18, 18, 24))
+    color_fondo = QColor(*_normalizar_color_fondo(fondo))
+    pixmap.fill(color_fondo)
     painter = QPainter(pixmap)
     imagenes: list[tuple[QRect, QPixmap, dict]] = []
     for fila in range(FILAS):
@@ -773,7 +796,7 @@ def renderizar_nivel(matriz: list[list[int]], bloques: dict) -> QPixmap:
             valor = matriz[fila][col]
             rect = QRect(col * TAM_BLOQUE, fila * TAM_BLOQUE, TAM_BLOQUE, TAM_BLOQUE)
             if valor == VACIO:
-                painter.fillRect(rect, QColor(18, 18, 24))
+                painter.fillRect(rect, color_fondo)
                 painter.setPen(QColor(38, 38, 48))
                 painter.drawRect(rect)
                 continue
@@ -883,6 +906,7 @@ class LevelEditorWidget(QWidget):
         self.nombre_nivel = nivel["nombre"]
         self.matriz = nivel["matriz"]
         self.conexiones = nivel["conexiones"]
+        self.fondo = _normalizar_color_fondo(nivel.get("fondo"))
         self.slot_activo = 0
         self.mostrar_letras = True
         self.slot_buttons: list[QPushButton] = []
@@ -942,6 +966,16 @@ class LevelEditorWidget(QWidget):
             form.addWidget(campo, fila, 1)
         controles.addWidget(grupo_conexiones)
 
+        grupo_fondo = QGroupBox("Fondo")
+        fondo_layout = QHBoxLayout(grupo_fondo)
+        self.muestra_fondo = QLabel()
+        self.muestra_fondo.setFixedSize(24, 24)
+        self.boton_fondo = QPushButton("Elegir color...")
+        self.boton_fondo.clicked.connect(self._elegir_fondo)
+        fondo_layout.addWidget(self.muestra_fondo)
+        fondo_layout.addWidget(self.boton_fondo)
+        controles.addWidget(grupo_fondo)
+
         controles.addWidget(QLabel("Bloque activo:"))
         grid = QGridLayout()
         for numero, clave in enumerate(CLAVES_BLOQUE):
@@ -989,13 +1023,31 @@ class LevelEditorWidget(QWidget):
     def _actualizar_nombre(self) -> None:
         self.nombre_label.setText(self.nombre_nivel or "(sin guardar)")
 
+    def _actualizar_muestra_fondo(self) -> None:
+        rojo, verde, azul = self.fondo
+        self.muestra_fondo.setStyleSheet(
+            f"background-color: rgb({rojo}, {verde}, {azul}); border: 1px solid #555;"
+        )
+        self.muestra_fondo.setToolTip(QColor(rojo, verde, azul).name())
+
+    def _elegir_fondo(self) -> None:
+        color = QColorDialog.getColor(QColor(*self.fondo), self, "Color de fondo del nivel")
+        if not color.isValid():
+            return
+        self.fondo = [color.red(), color.green(), color.blue()]
+        self._actualizar_muestra_fondo()
+        self.canvas.update()
+        self.status.setText(f"Color de fondo: {color.name()}")
+
     def _aplicar_nivel(self, nivel: dict) -> None:
         self.nombre_nivel = str(nivel.get("nombre", ""))
         self.matriz = nivel.get("matriz", matriz_vacia())
         self.conexiones = nivel.get("conexiones", conexiones_vacias())
+        self.fondo = _normalizar_color_fondo(nivel.get("fondo"))
         for nombre, campo in self.conexion_inputs.items():
             campo.setText(self.conexiones.get(nombre, ""))
         self._actualizar_nombre()
+        self._actualizar_muestra_fondo()
         self.canvas.update()
 
     def _leer_conexiones(self) -> dict[str, str]:
@@ -1007,6 +1059,7 @@ class LevelEditorWidget(QWidget):
             "nombre": nombre,
             "matriz": self.matriz,
             "conexiones": self.conexiones,
+            "fondo": self.fondo,
         }
         try:
             guardar_nivel(nivel, nombre)
@@ -1050,7 +1103,7 @@ class LevelEditorWidget(QWidget):
         self._guardar_en(nombre)
 
     def vista_previa(self) -> None:
-        pixmap = renderizar_nivel(self.matriz, self.bloques)
+        pixmap = renderizar_nivel(self.matriz, self.bloques, self.fondo)
         ventana = self.window()
         dark_mode = bool(getattr(ventana, "dark_mode", False))
         LevelPreviewDialog(pixmap, self.nombre_nivel, self, dark_mode=dark_mode).exec()
