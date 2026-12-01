@@ -361,7 +361,8 @@ def test_radio_suena_loose_y_detiene_k(pygame_display, monkeypatch, tmp_path):
 
     x, y = partida.x, partida.y
     partida._actualizar(1.0)
-    assert (partida.x, partida.y) == (x, y)
+    assert partida.x == x
+    assert partida.y > y
     assert partida.tiempo_detenido == 2.0
 
     partida._actualizar(2.0)

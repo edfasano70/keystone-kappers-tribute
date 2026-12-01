@@ -96,14 +96,14 @@ escala manteniendo la proporción 4:3 con letterboxing.
 - La bolsa de oro (bloque `A`) y la maleta (bloque `9`) caen por gravedad y se detienen
   sobre el terreno. Si K las toca, desaparecen y suena `take.wav`.
 - El radio (bloque `B`) también cae por gravedad; al tocarlo desaparece, suena `loose.wav`
-  y K queda inmóvil durante 3 segundos.
+  y K queda sin control durante 3 segundos, pero sigue cayendo por gravedad.
 - Sonidos desde `assets/sounds/`: salto y pasos al caminar, `take.wav` al recoger y
   `loose.wav` al activar el radio.
 - Colisiones por máscara de píxeles visibles (alpha > 0), tanto para K como para los
   bloques colisionables y la pelota.
 - La pelota rebota en el suelo, se desplaza lateralmente y hace wrap horizontal.
 - Si K toca la pelota o un biplano, el objeto desaparece, suena `loose.wav` y K queda
-  inmóvil durante 3 segundos.
+  sin control durante 3 segundos, pero sigue cayendo por gravedad.
 - Si K sale por un lado y ese lado tiene una pantalla conectada, cambia a ella
   conservando la altura y la velocidad; si no hay conexión, el borde actúa como pared.
   Las pantallas de destino no necesitan tener otro bloque K.

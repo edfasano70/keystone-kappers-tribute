@@ -939,6 +939,8 @@ class Juego:
             sonido.play()
 
     def _iniciar_salto(self) -> None:
+        if self.tiempo_detenido > 0:
+            return
         if self.velocidad_y < 0 or not self._colision(self.x, self.y + 1):
             return
         self.velocidad_y = -VELOCIDAD_SALTO
@@ -974,12 +976,22 @@ class Juego:
         self._actualizar_pelotas(dt)
 
         if self.tiempo_detenido > 0:
+            self.velocidad_y += GRAVEDAD * dt
+            self.acumulado_y += self.velocidad_y * dt
+            pasos_y = int(self.acumulado_y)
+            self.acumulado_y -= pasos_y
+            if pasos_y:
+                _, hechos_y = self._mover_pixeles(0, pasos_y)
+                if hechos_y != pasos_y:
+                    self.acumulado_y = 0.0
+                    self.velocidad_y = 0.0
+            if self._intentar_cambio_pantalla():
+                return
             self._recoger()
-            self.tiempo_detenido = max(0.0, self.tiempo_detenido - dt)
-            self.acumulado_x = 0.0
-            self.acumulado_y = 0.0
-            self.velocidad_y = 0.0
+            en_suelo = self.velocidad_y >= 0 and self._colision(self.x, self.y + 1)
+            self.en_aire = not en_suelo
             self.caminando = False
+            self.tiempo_detenido = max(0.0, self.tiempo_detenido - dt)
             return
 
         vx = 0.0
