@@ -25,7 +25,7 @@ assets/sounds/     # efectos de sonido (jump, step, take, loose)
 assets/sprites/    # sprites del juego (K, pelota, suelo, ciudad...)
 bloques.json       # paleta y configuración de los 16 bloques
 proyecto.json      # configuración global (primera pantalla)
-niveles/           # niveles guardados como <nombre>.json
+niveles/           # pantallas guardadas como <nombre>.json
 icon.png           # icono de la app
 resources/         # iconos SVG del editor
 src/               # reservado para futuros módulos
@@ -53,11 +53,20 @@ python3 main_editor.py   # editor de niveles
 python3 main.py          # juego
 ```
 
-El juego carga la pantalla indicada en `proyecto.json` (`primera_pantalla`). Si no existe
-o no es válida, usa `niveles/nivel1.json`. También acepta otro nivel por línea de comandos:
+El juego carga la pantalla indicada en `proyecto.json` (`primera_pantalla`). Si el archivo
+no existe, la pantalla no es válida o el nivel no está guardado, usa `nivel1` (que debe
+existir). También acepta otra pantalla por línea de comandos:
 
 ```bash
 python3 main.py nombre_del_nivel
+```
+
+La primera pantalla actual es `screen00`:
+
+```json
+{
+  "primera_pantalla": "screen00"
+}
 ```
 
 ### Controles del juego
@@ -88,6 +97,20 @@ escala manteniendo la proporción 4:3 con letterboxing.
   Las pantallas de destino no necesitan tener otro bloque K.
 - Cada nivel usa su propio color de fondo (`fondo` en el JSON); si no existe, se usa el
   verde lima inicial `[50, 205, 50]`.
+
+### Pantallas conectadas
+
+El proyecto incluye las pantallas `screen00`, `screen01` y `screen02`, conectadas así:
+
+| Pantalla | Conexión izquierda | Conexión derecha |
+| --- | --- | --- |
+| `screen00` | `screen01` | — |
+| `screen01` | `screen02` | `screen00` |
+| `screen02` | — | `screen01` |
+
+Cuando K cruza un borde, entra por el lado opuesto de la pantalla conectada. Las pantallas
+de destino pueden omitir el bloque K: se conserva el estado de K (posición, velocidad,
+dirección y sprite). Si no hay conexión, el borde funciona como pared.
 
 ## Editor
 
@@ -123,14 +146,14 @@ Cada nivel se guarda con un nombre en `niveles/<nombre>.json`:
 
 ```json
 {
-  "nombre": "nivel1",
+  "nombre": "screen00",
   "capas": {
     "background": "15x20 enteros",
     "main": "15x20 enteros",
     "foreground": "15x20 enteros"
   },
   "conexiones": {
-    "izquierda": "",
+    "izquierda": "screen01",
     "derecha": "",
     "arriba": "",
     "abajo": ""
@@ -146,6 +169,8 @@ Cada nivel se guarda con un nombre en `niveles/<nombre>.json`:
   original desde la esquina superior izquierda del bloque.
 - El juego dibuja Fondo → Background → Main → K/pelota → Foreground.
 - Usa **Guardar**, **Guardar como** y **Abrir** para gestionar los niveles.
+- **Primera pantalla** abre un selector de niveles y guarda la elección en `proyecto.json`;
+  el juego la usa al arrancar sin argumentos.
 - Las **Conexiones** (`izquierda`, `derecha`, `arriba`, `abajo`) indican a qué pantalla
   se pasa al salir por ese lado; si están vacías, el juego mantiene a K en la pantalla.
 - El lienzo de edición muestra solo la capa activa y las letras de sus bloques.
@@ -157,7 +182,7 @@ Cada nivel se guarda con un nombre en `niveles/<nombre>.json`:
   de imágenes y último nivel abierto.
 - `bloques.json`: paleta y configuración de bloques.
 - `proyecto.json`: configuración global del juego; por ahora `primera_pantalla`.
-- `niveles/<nombre>.json`: capas de tiles, conexiones y color de fondo de cada nivel.
+- `niveles/<nombre>.json`: capas de tiles, conexiones y color de fondo de cada pantalla.
 
 ## Test / Lint
 
