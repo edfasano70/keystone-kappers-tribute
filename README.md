@@ -24,6 +24,7 @@ main_editor.py     # editor PyQt6
 assets/sounds/     # efectos de sonido (jump, step, take, loose)
 assets/sprites/    # sprites del juego (K, pelota, suelo, ciudad...)
 bloques.json       # paleta y configuración de los 16 bloques
+proyecto.json      # configuración global (primera pantalla)
 niveles/           # niveles guardados como <nombre>.json
 icon.png           # icono de la app
 resources/         # iconos SVG del editor
@@ -52,7 +53,8 @@ python3 main_editor.py   # editor de niveles
 python3 main.py          # juego
 ```
 
-El juego carga `niveles/nivel1.json` por defecto. También acepta otro nivel:
+El juego carga la pantalla indicada en `proyecto.json` (`primera_pantalla`). Si no existe
+o no es válida, usa `niveles/nivel1.json`. También acepta otro nivel por línea de comandos:
 
 ```bash
 python3 main.py nombre_del_nivel
@@ -74,10 +76,16 @@ escala manteniendo la proporción 4:3 con letterboxing.
 ## Juego
 
 - Animaciones de K: `k_rest.gif` en reposo, `k_run.gif` al caminar y `k_jump.gif` en el aire.
+- Los sprites de K se dibujan a su tamaño nativo (por ejemplo 32x64) cuando
+  **Redimensionar imagen a 32x32** está desactivado; la caja y la máscara de colisión se
+  ajustan a ese tamaño. Si la casilla está activa, se escalan a 32x32.
 - Sonidos desde `assets/sounds/`: salto y pasos al caminar.
 - Colisiones por máscara de píxeles visibles (alpha > 0), tanto para K como para los
   bloques colisionables y la pelota.
 - La pelota rebota en el suelo, se desplaza lateralmente y hace wrap horizontal.
+- Si K sale por un lado y ese lado tiene una pantalla conectada, cambia a ella
+  conservando la altura y la velocidad; si no hay conexión, el borde actúa como pared.
+  Las pantallas de destino no necesitan tener otro bloque K.
 - Cada nivel usa su propio color de fondo (`fondo` en el JSON); si no existe, se usa el
   verde lima inicial `[50, 205, 50]`.
 
@@ -138,6 +146,8 @@ Cada nivel se guarda con un nombre en `niveles/<nombre>.json`:
   original desde la esquina superior izquierda del bloque.
 - El juego dibuja Fondo → Background → Main → K/pelota → Foreground.
 - Usa **Guardar**, **Guardar como** y **Abrir** para gestionar los niveles.
+- Las **Conexiones** (`izquierda`, `derecha`, `arriba`, `abajo`) indican a qué pantalla
+  se pasa al salir por ese lado; si están vacías, el juego mantiene a K en la pantalla.
 - El lienzo de edición muestra solo la capa activa y las letras de sus bloques.
 - La **Vista previa** y el juego componen todas las capas en orden.
 
@@ -146,6 +156,7 @@ Cada nivel se guarda con un nombre en `niveles/<nombre>.json`:
 - `config.xml` (ignorado por git): geometría de la ventana, tema oscuro, último directorio
   de imágenes y último nivel abierto.
 - `bloques.json`: paleta y configuración de bloques.
+- `proyecto.json`: configuración global del juego; por ahora `primera_pantalla`.
 - `niveles/<nombre>.json`: capas de tiles, conexiones y color de fondo de cada nivel.
 
 ## Test / Lint

@@ -52,6 +52,7 @@ LOGO_FILE = BASE_DIR / "icon.png"
 
 CONFIG_FILE = BASE_DIR / "config.xml"
 BLOQUES_FILE = BASE_DIR / "bloques.json"
+PROYECTO_FILE = BASE_DIR / "proyecto.json"
 NIVEL_FILE = BASE_DIR / "nivel.json"
 NIVELES_DIR = BASE_DIR / "niveles"
 
@@ -316,6 +317,42 @@ def nombre_nivel_valido(nombre: str) -> bool:
     return not (set(nombre) & {"/", "\\"})
 
 
+def cargar_primera_pantalla() -> str:
+    try:
+        with open(PROYECTO_FILE, encoding="utf-8") as archivo:
+            datos = json.load(archivo)
+    except (FileNotFoundError, json.JSONDecodeError):
+        return ""
+    if not isinstance(datos, dict):
+        return ""
+    nombre = datos.get("primera_pantalla", "")
+    if not isinstance(nombre, str):
+        return ""
+    nombre = nombre.strip()
+    if not nombre_nivel_valido(nombre) or not ruta_nivel(nombre).is_file():
+        return ""
+    return nombre
+
+
+def guardar_primera_pantalla(nombre: str) -> Path:
+    if not nombre_nivel_valido(nombre):
+        raise ValueError("Nombre de pantalla inválido")
+    datos = {}
+    if PROYECTO_FILE.is_file():
+        try:
+            with open(PROYECTO_FILE, encoding="utf-8") as archivo:
+                datos = json.load(archivo)
+        except (FileNotFoundError, json.JSONDecodeError):
+            datos = {}
+        if not isinstance(datos, dict):
+            datos = {}
+    datos["primera_pantalla"] = nombre
+    PROYECTO_FILE.parent.mkdir(parents=True, exist_ok=True)
+    with open(PROYECTO_FILE, "w", encoding="utf-8") as archivo:
+        json.dump(datos, archivo, indent=2, ensure_ascii=False)
+    return PROYECTO_FILE
+
+
 def listar_niveles() -> list[str]:
     if not NIVELES_DIR.is_dir():
         return []
@@ -432,7 +469,7 @@ class HelpDialog(QDialog):
 
         instructions = (
             "1. Usa la pestaña <b>Paleta</b> para editar letras y colores de los bloques.<br>"
-            "2. Usa la pestaña <b>Nivel</b> para pintar el mapa.<br>"
+            "2. Usa la pestaña <b>Nivel</b> para pintar el mapa y elegir la primera pantalla.<br>"
             "3. Usa <b>Ver &rarr; Alternar modo oscuro/claro</b> para cambiar el tema.<br>"
             "4. Consulta <b>Ayuda &rarr; Acerca de...</b> para ver la versión."
         )
@@ -935,7 +972,14 @@ class LevelPreviewDialog(QDialog):
 class LevelEditorWidget(QWidget):
     """Editor de niveles con nombre y conexiones."""
 
-    def __init__(self, parent=None, nombre_inicial: str = "") -> None:
+    primera_pantalla_cambiada = pyqtSignal(str)
+
+    def __init__(
+        self,
+        parent=None,
+        nombre_inicial: str = "",
+        primera_pantalla_inicial: str = "",
+    ) -> None:
         super().__init__(parent)
         self.bloques = cargar_bloques()
         if nombre_inicial and ruta_nivel(nombre_inicial).is_file():
@@ -943,6 +987,7 @@ class LevelEditorWidget(QWidget):
         else:
             nivel = cargar_nivel()
         self.nombre_nivel = nivel["nombre"]
+        self.primera_pantalla = primera_pantalla_inicial
         self.capas = _normalizar_capas(nivel)
         self.conexiones = nivel["conexiones"]
         self.fondo = _normalizar_color_fondo(nivel.get("fondo"))
@@ -953,6 +998,7 @@ class LevelEditorWidget(QWidget):
         self.conexion_inputs: dict[str, QLineEdit] = {}
         self._build_ui()
         self._actualizar_slots()
+        self._actualizar_primera_pantalla()
         self._aplicar_nivel(nivel)
 
     def _build_ui(self) -> None:
@@ -980,6 +1026,16 @@ class LevelEditorWidget(QWidget):
         fila_nombre.addWidget(self.nombre_label)
         fila_nombre.addStretch()
         controles.addLayout(fila_nombre)
+
+        fila_primera_pantalla = QHBoxLayout()
+        fila_primera_pantalla.addWidget(QLabel("Primera pantalla:"))
+        self.primera_pantalla_label = QLabel()
+        fila_primera_pantalla.addWidget(self.primera_pantalla_label)
+        self.boton_primera_pantalla = QPushButton(_icon("preview"), "Elegir...")
+        self.boton_primera_pantalla.clicked.connect(self.elegir_primera_pantalla)
+        fila_primera_pantalla.addWidget(self.boton_primera_pantalla)
+        fila_primera_pantalla.addStretch()
+        controles.addLayout(fila_primera_pantalla)
 
         fila_capa = QHBoxLayout()
         fila_capa.addWidget(QLabel("Capa activa:"))
@@ -1096,6 +1152,39 @@ class LevelEditorWidget(QWidget):
 
     def _actualizar_nombre(self) -> None:
         self.nombre_label.setText(self.nombre_nivel or "(sin guardar)")
+
+    def _actualizar_primera_pantalla(self) -> None:
+        self.primera_pantalla_label.setText(self.primera_pantalla or "(sin definir)")
+
+    def elegir_primera_pantalla(self) -> None:
+        nombres = listar_niveles()
+        if not nombres:
+            QMessageBox.information(
+                self,
+                "Primera pantalla",
+                "Todavía no hay niveles guardados para elegir.",
+            )
+            return
+        indice = nombres.index(self.primera_pantalla) if self.primera_pantalla in nombres else 0
+        nombre, aceptado = QInputDialog.getItem(
+            self,
+            "Primera pantalla",
+            "Nombre de la pantalla inicial:",
+            nombres,
+            indice,
+            False,
+        )
+        if not aceptado or not nombre:
+            return
+        try:
+            guardar_primera_pantalla(nombre)
+        except (OSError, ValueError) as error:
+            QMessageBox.warning(self, "No se pudo guardar", str(error))
+            return
+        self.primera_pantalla = nombre
+        self._actualizar_primera_pantalla()
+        self.status.setText(f"Primera pantalla: {nombre}")
+        self.primera_pantalla_cambiada.emit(nombre)
 
     def _actualizar_muestra_fondo(self) -> None:
         rojo, verde, azul = self.fondo
@@ -1243,6 +1332,7 @@ class MainWindow(QMainWindow):
         self.dark_mode = False
         self.last_image_dir = ""
         self.last_level = ""
+        self.primera_pantalla = ""
         self.setWindowTitle(PROGRAM_TITLE)
         self.setWindowIcon(_logo_icon())
         self.resize(1000, 720)
@@ -1254,8 +1344,12 @@ class MainWindow(QMainWindow):
     def _build_central(self) -> None:
         self.tabs = QTabWidget()
         self.palette_editor = PaletteEditorWidget()
-        self.level_editor = LevelEditorWidget(nombre_inicial=self.last_level)
+        self.level_editor = LevelEditorWidget(
+            nombre_inicial=self.last_level,
+            primera_pantalla_inicial=self.primera_pantalla,
+        )
         self.palette_editor.bloques_actualizados.connect(self.level_editor.recargar_bloques)
+        self.level_editor.primera_pantalla_cambiada.connect(self._on_primera_pantalla_cambiada)
         self.tabs.addTab(self._scroll(self.palette_editor), "Paleta")
         self.tabs.addTab(self.level_editor, "Nivel")
         self.setCentralWidget(self.tabs)
@@ -1305,6 +1399,10 @@ class MainWindow(QMainWindow):
         frame.moveCenter(screen.availableGeometry().center())
         self.move(frame.topLeft())
 
+    def _on_primera_pantalla_cambiada(self, nombre: str) -> None:
+        self.primera_pantalla = nombre
+        self.statusBar().showMessage(f"Primera pantalla: {nombre}")
+
     def _nivel_mas_reciente(self) -> str:
         nombres = listar_niveles()
         if not nombres:
@@ -1315,6 +1413,7 @@ class MainWindow(QMainWindow):
             return nombres[0]
 
     def _load_preferences(self) -> None:
+        self.primera_pantalla = cargar_primera_pantalla()
         if not CONFIG_FILE.exists():
             self._center()
             self.last_level = self._nivel_mas_reciente()

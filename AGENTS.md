@@ -25,7 +25,7 @@ Needs a display. Importing the editor builds no widgets, so headless runs only p
 
 ## Test / lint
 ```
-pytest                                  # whole suite (offscreen, 25 tests)
+pytest                                  # whole suite (offscreen, 31 tests)
 pytest tests/test_main.py::test_menus   # single test
 ruff check .                            # clean
 ruff format --check .                   # clean
@@ -35,11 +35,14 @@ ruff format --check .                   # clean
 ## Files / data contracts
 Everything resolves from the repo root via `Path(__file__).resolve().parent`:
 - `bloques.json` — live customized palette: object `"0"`..`"9"`, `"A"`..`"F"` -> `{"letra": <1 char>, "color": [r,g,b], "tipo": <one of TIPOS_BLOQUE>, "colisionable": <bool>, "imagen": <str path or "">, "descripcion": <str>, "redimensionar": <bool>}`. Written by the Paleta tab; read by the Nivel tab. Missing keys/fields fall back to defaults; do not reset the file blindly. `imagen` (PNG/GIF/JPEG) is only rendered as the Paleta thumbnail (scaled to 32x32 when `redimensionar` is true); the Nivel canvas always draws color + letter. `descripcion` is free text for the block's in-game role.
-- `niveles/<nombre>.json` — one file per named level: `{"nombre": <str>, "capas": {"background": <15x20 ints>, "main": <15x20 ints>, "foreground": <15x20 ints>}, "conexiones": {"izquierda": <str>, "derecha": <str>, "arriba": <str>, "abajo": <str>}, "fondo": [r,g,b]}`. `-1` (`VACIO`) empty, `0`..`15` index `bloques.json`. Legacy files with `"matriz"` (or a bare matrix) load it as the `main` layer; new saves use `"capas"`. Invalid names/corrupt files fall back to an empty level. The pygame game in `main.py` reads the same layers and draws `background` and `main` below K/the ball, then `foreground` above them.
+- `niveles/<nombre>.json` — one file per named level: `{"nombre": <str>, "capas": {"background": <15x20 ints>, "main": <15x20 ints>, "foreground": <15x20 ints>}, "conexiones": {"izquierda": <str>, "derecha": <str>, "arriba": <str>, "abajo": <str>}, "fondo": [r,g,b]}`. `-1` (`VACIO`) empty, `0`..`15` index `bloques.json`. Legacy files with `"matriz"` (or a bare matrix) load it as the `main` layer; new saves use `"capas"`. Invalid names/corrupt files fall back to an empty level. The pygame game in `main.py` reads the same layers and draws `background` and `main` below K/the ball, then `foreground` above them. When K leaves through a side, `main.py` uses that side's `conexiones` entry to load the connected level and enters from the opposite edge; an empty/invalid connection blocks K at the border. Destination levels may omit the K block because K's state/assets are preserved.
+- `proyecto.json` — project-wide settings: `{"primera_pantalla": <str>}`. The Nivel tab's **Primera pantalla** button asks for an existing level name and writes it immediately. `main.py` uses it as the default level when no CLI argument is given, falling back to `nivel1` if missing/invalid.
 - `config.xml` — gitignored; stores window geometry, `dark_mode`, `last_image_dir`, and `last_level`. Managed by `MainWindow`; a real app run writes it, and startup reopens the last saved level (or the most recently modified one when no `last_level` is stored).
 - `icon.png` (256x256 app icon + About image) + `resources/icons/*.svg` (orange `#FF9800` menu/button icons).
 
-Saving the palette emits `bloques_actualizados`, which refreshes the Nivel tab; the Nivel tab also has its own "Recargar bloques". Select blocks via the 4x4 button grid or by pressing `0`-`9` / `A`-`F` while the Nivel tab has focus. In the Nivel tab, "Guardar" overwrites the current named level (or asks a name if unsaved), "Guardar como" prompts for a new name, and "Abrir" picks from `listar_niveles()`; connection fields are free-text level names saved under `conexiones`.
+K's animated sprites (`assets/sprites/k_rest.gif`, `k_run.gif`, `k_jump.gif`) keep their native size when the K block's `redimensionar` is false, and the game derives K's collision box/mask from the frame size (for example 32x64). When `redimensionar` is true they are scaled to 32x32. `tests/test_game.py` covers this with SDL dummy drivers.
+
+**Primera pantalla** opens a level picker and saves the choice in `proyecto.json`; `main.py` uses it as the default start screen. Saving the palette emits `bloques_actualizados`, which refreshes the Nivel tab; the Nivel tab also has its own "Recargar bloques". Select blocks via the 4x4 button grid or by pressing `0`-`9` / `A`-`F` while the Nivel tab has focus. In the Nivel tab, "Guardar" overwrites the current named level (or asks a name if unsaved), "Guardar como" prompts for a new name, and "Abrir" picks from `listar_niveles()`; connection fields are free-text level names saved under `conexiones`.
 
 ## Conventions
 - 4-space indent, ruff style (line-length 100; lint selects E,F,I,UP,B).

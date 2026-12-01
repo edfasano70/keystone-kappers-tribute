@@ -10,7 +10,7 @@
     "colisionable": true,
     "imagen": "/home/ed/Desarrollo/python/keystone/assets/sprites/floor.gif",
     "descripcion": "Suelo",
-    "redimensionar": true
+    "redimensionar": false
   },
   "1": {
     "letra": "K",
@@ -23,7 +23,7 @@
     "colisionable": true,
     "imagen": "/home/ed/Desarrollo/python/keystone/assets/sprites/k_rest.gif",
     "descripcion": "Officer Kelly",
-    "redimensionar": true
+    "redimensionar": false
   },
   "2": {
     "letra": "P",
@@ -36,7 +36,7 @@
     "colisionable": true,
     "imagen": "/home/ed/Desarrollo/python/keystone/assets/sprites/ball.gif",
     "descripcion": "Pelota que rebota",
-    "redimensionar": true
+    "redimensionar": false
   },
   "3": {
     "letra": "L",

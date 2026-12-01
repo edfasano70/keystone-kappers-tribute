@@ -24,5 +24,6 @@ def _isolated_config(tmp_path, monkeypatch):
 
     monkeypatch.setattr(main_editor, "CONFIG_FILE", tmp_path / "config.xml")
     monkeypatch.setattr(main_editor, "BLOQUES_FILE", tmp_path / "bloques.json")
+    monkeypatch.setattr(main_editor, "PROYECTO_FILE", tmp_path / "proyecto.json")
     monkeypatch.setattr(main_editor, "NIVEL_FILE", tmp_path / "nivel.json")
     monkeypatch.setattr(main_editor, "NIVELES_DIR", tmp_path / "niveles")

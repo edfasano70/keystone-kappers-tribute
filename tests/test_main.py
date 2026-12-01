@@ -403,3 +403,33 @@ def test_sin_config_abre_nivel_mas_reciente(qapp):
 
     restored = MainWindow()
     assert restored.level_editor.nombre_nivel == "reciente"
+
+
+def test_elegir_primera_pantalla_guarda(qapp, monkeypatch):
+    main.NIVELES_DIR.mkdir()
+    (main.NIVELES_DIR / "screen00.json").write_text("{}", encoding="utf-8")
+    widget = main.LevelEditorWidget()
+    monkeypatch.setattr(
+        main.QInputDialog,
+        "getItem",
+        lambda *args, **kwargs: ("screen00", True),
+    )
+
+    widget.elegir_primera_pantalla()
+
+    assert widget.primera_pantalla == "screen00"
+    assert widget.primera_pantalla_label.text() == "screen00"
+    assert main.cargar_primera_pantalla() == "screen00"
+    datos = json.loads(main.PROYECTO_FILE.read_text(encoding="utf-8"))
+    assert datos["primera_pantalla"] == "screen00"
+
+
+def test_ventana_carga_primera_pantalla(qapp):
+    main.NIVELES_DIR.mkdir()
+    (main.NIVELES_DIR / "screen00.json").write_text("{}", encoding="utf-8")
+    main.guardar_primera_pantalla("screen00")
+
+    window = MainWindow()
+
+    assert window.primera_pantalla == "screen00"
+    assert window.level_editor.primera_pantalla == "screen00"
