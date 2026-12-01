@@ -104,33 +104,33 @@
     "redimensionar": false
   },
   "8": {
-    "letra": "8",
+    "letra": "B",
     "color": [
-      255,
-      105,
-      180
+      250,
+      220,
+      90
     ],
     "tipo": "Sprite",
-    "colisionable": false,
-    "imagen": "",
-    "descripcion": "",
+    "colisionable": true,
+    "imagen": "/home/ed/Desarrollo/python/keystone/assets/sprites/biplane.gif",
+    "descripcion": "Biplano",
     "redimensionar": false
   },
   "9": {
-    "letra": "9",
+    "letra": "s",
     "color": [
-      0,
-      200,
-      200
+      250,
+      220,
+      90
     ],
     "tipo": "Sprite",
-    "colisionable": false,
-    "imagen": "",
-    "descripcion": "",
-    "redimensionar": false
+    "colisionable": true,
+    "imagen": "/home/ed/Desarrollo/python/keystone/assets/sprites/suitcase.gif",
+    "descripcion": "Suitcase",
+    "redimensionar": true
   },
   "A": {
-    "letra": "A",
+    "letra": "G",
     "color": [
       180,
       230,
@@ -138,21 +138,21 @@
     ],
     "tipo": "Sprite",
     "colisionable": false,
-    "imagen": "",
-    "descripcion": "",
-    "redimensionar": false
+    "imagen": "/home/ed/Desarrollo/python/keystone/assets/sprites/bagOfGold.gif",
+    "descripcion": "Bag of Gold",
+    "redimensionar": true
   },
   "B": {
-    "letra": "B",
+    "letra": "R",
     "color": [
-      140,
-      90,
-      55
+      15,
+      15,
+      20
     ],
     "tipo": "Sprite",
-    "colisionable": false,
-    "imagen": "",
-    "descripcion": "",
+    "colisionable": true,
+    "imagen": "/home/ed/Desarrollo/python/keystone/assets/sprites/radio.gif",
+    "descripcion": "Radio",
     "redimensionar": false
   },
   "C": {

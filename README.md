@@ -88,10 +88,22 @@ escala manteniendo la proporción 4:3 con letterboxing.
 - Los sprites de K se dibujan a su tamaño nativo (por ejemplo 32x64) cuando
   **Redimensionar imagen a 32x32** está desactivado; la caja y la máscara de colisión se
   ajustan a ese tamaño. Si la casilla está activa, se escalan a 32x32.
-- Sonidos desde `assets/sounds/`: salto y pasos al caminar.
+- Los bloques con GIF animado, como el biplano, reproducen sus frames en el juego.
+  En los bloques estáticos la colisión usa el primer frame; la miniatura y la vista previa
+  del editor muestran también el primer frame.
+- El biplano se desplaza de izquierda a derecha a 200 px/s y, al salir por la derecha,
+  reaparece por la izquierda. Su máscara de colisión sigue el movimiento y la animación.
+- La bolsa de oro (bloque `A`) y la maleta (bloque `9`) caen por gravedad y se detienen
+  sobre el terreno. Si K las toca, desaparecen y suena `take.wav`.
+- El radio (bloque `B`) también cae por gravedad; al tocarlo desaparece, suena `loose.wav`
+  y K queda inmóvil durante 3 segundos.
+- Sonidos desde `assets/sounds/`: salto y pasos al caminar, `take.wav` al recoger y
+  `loose.wav` al activar el radio.
 - Colisiones por máscara de píxeles visibles (alpha > 0), tanto para K como para los
   bloques colisionables y la pelota.
 - La pelota rebota en el suelo, se desplaza lateralmente y hace wrap horizontal.
+- Si K toca la pelota o un biplano, el objeto desaparece, suena `loose.wav` y K queda
+  inmóvil durante 3 segundos.
 - Si K sale por un lado y ese lado tiene una pantalla conectada, cambia a ella
   conservando la altura y la velocidad; si no hay conexión, el borde actúa como pared.
   Las pantallas de destino no necesitan tener otro bloque K.
