@@ -1,13 +1,17 @@
 from __future__ import annotations
 
+import importlib
 import json
 import math
+import os
 import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-import pygame
 from PIL import Image, ImageSequence
+
+os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
+pygame = importlib.import_module("pygame")
 
 BASE_DIR = Path(__file__).resolve().parent
 BLOQUES_FILE = BASE_DIR / "bloques.json"
@@ -28,6 +32,7 @@ ANCHO = COLS * TAM_BLOQUE
 ALTO = FILAS * TAM_BLOQUE
 
 CLAVES_BLOQUE = [format(numero, "X") for numero in range(16)]
+CAPAS_NIVEL = ("background", "main", "foreground")
 VALOR_PELOTA = 2
 CLAVE_PELOTA = CLAVES_BLOQUE[VALOR_PELOTA]
 PALETA_RETRO = [
@@ -58,6 +63,9 @@ VELOCIDAD = 200.0
 GRAVEDAD = 1200.0
 ALTURA_SALTO = 40.0
 VELOCIDAD_SALTO = math.sqrt(2.0 * GRAVEDAD * ALTURA_SALTO)
+ALTURA_REBOTE_PELOTA = 60.0
+FACTOR_VELOCIDAD_REBOTE = 1.0244
+VELOCIDAD_REBOTE_PELOTA = math.sqrt(2.0 * GRAVEDAD * ALTURA_REBOTE_PELOTA) * FACTOR_VELOCIDAD_REBOTE
 VELOCIDAD_LATERAL_PELOTA = -100.0
 SILENCIO_ENTRE_PASOS = 0.020
 DT_MAXIMO = 0.05
@@ -133,8 +141,31 @@ def _normalizar_color_fondo(valor) -> tuple[int, int, int]:
         return COLOR_FONDO_INICIAL
 
 
+def _capas_vacias() -> dict[str, list[list[int]]]:
+    return {capa: _matriz_vacia() for capa in CAPAS_NIVEL}
+
+
+def _normalizar_capas(datos) -> dict[str, list[list[int]]]:
+    capas = _capas_vacias()
+    if _matriz_valida(datos):
+        capas["main"] = [fila[:] for fila in datos]
+        return capas
+    if isinstance(datos, dict):
+        fuente = datos.get("capas")
+        main_desde_capas = False
+        if isinstance(fuente, dict):
+            for capa in CAPAS_NIVEL:
+                if _matriz_valida(fuente.get(capa)):
+                    capas[capa] = [fila[:] for fila in fuente[capa]]
+                    if capa == "main":
+                        main_desde_capas = True
+        if not main_desde_capas and _matriz_valida(datos.get("matriz")):
+            capas["main"] = [fila[:] for fila in datos["matriz"]]
+    return capas
+
+
 def _nivel_vacio() -> dict:
-    return {"matriz": _matriz_vacia(), "fondo": COLOR_FONDO_INICIAL}
+    return {"capas": _capas_vacias(), "fondo": COLOR_FONDO_INICIAL}
 
 
 def cargar_nivel(nombre: str) -> dict:
@@ -148,11 +179,9 @@ def cargar_nivel(nombre: str) -> dict:
             datos = json.load(archivo)
     except (FileNotFoundError, json.JSONDecodeError):
         return _nivel_vacio()
-    matriz = datos.get("matriz") if isinstance(datos, dict) else None
-    if not _matriz_valida(matriz):
-        return _nivel_vacio()
-    fondo = _normalizar_color_fondo(datos.get("fondo"))
-    return {"matriz": [fila[:] for fila in matriz], "fondo": fondo}
+    capas = _normalizar_capas(datos)
+    fondo = _normalizar_color_fondo(datos.get("fondo") if isinstance(datos, dict) else None)
+    return {"capas": capas, "fondo": fondo}
 
 
 def _ruta_imagen(valor: str) -> Path | None:
@@ -212,7 +241,7 @@ class Juego:
         self.nombre_nivel = nombre_nivel
         self.bloques = cargar_bloques()
         nivel = cargar_nivel(nombre_nivel)
-        self.matriz = nivel["matriz"]
+        self.capas = nivel["capas"]
         self.color_fondo = nivel["fondo"]
         self.clave_jugador = ""
         self.x = 0
@@ -221,18 +250,20 @@ class Juego:
         if not self.clave_jugador:
             raise SystemExit(f'El nivel "{nombre_nivel}" no contiene ningún bloque con letra K.')
         self.pelotas: list[Pelota] = []
-        for fila in range(FILAS):
-            for col in range(COLS):
-                if self.matriz[fila][col] == VALOR_PELOTA:
-                    self.pelotas.append(
-                        Pelota(
-                            x=float(col * TAM_BLOQUE),
-                            y=float(fila * TAM_BLOQUE),
-                            vy=0.0,
-                            vx=VELOCIDAD_LATERAL_PELOTA,
+        for capa in CAPAS_NIVEL:
+            matriz = self.capas[capa]
+            for fila in range(FILAS):
+                for col in range(COLS):
+                    if matriz[fila][col] == VALOR_PELOTA:
+                        self.pelotas.append(
+                            Pelota(
+                                x=float(col * TAM_BLOQUE),
+                                y=float(fila * TAM_BLOQUE),
+                                vy=0.0,
+                                vx=VELOCIDAD_LATERAL_PELOTA,
+                            )
                         )
-                    )
-                    self.matriz[fila][col] = VACIO
+                        matriz[fila][col] = VACIO
         self.velocidad_y = 0.0
         self.acumulado_x = 0.0
         self.acumulado_y = 0.0
@@ -292,24 +323,29 @@ class Juego:
         self.superficie_escalada: pygame.Surface | None = None
         self.reloj = pygame.time.Clock()
         self.corriendo = True
-        pygame.display.set_caption(
-            f"Keystone Kappers - {nombre_nivel} - ←/→: mover · Espacio: saltar"
-        )
+        self.reiniciar = False
+        self.pantalla_completa = False
+        self.tamano_ventana = TAMANO_INICIAL
+        self.ayuda_visible = False
+        self.cache_fuentes: dict[tuple[int, bool], pygame.font.Font] = {}
+        pygame.display.set_caption(f"Keystone Kappers - {nombre_nivel}")
 
     def _buscar_jugador(self) -> None:
-        for fila in range(FILAS):
-            for col in range(COLS):
-                valor = self.matriz[fila][col]
-                if valor == VACIO:
-                    continue
-                clave = CLAVES_BLOQUE[valor]
-                bloque = self.bloques[clave]
-                if str(bloque["letra"]).upper() == "K":
-                    self.clave_jugador = clave
-                    self.matriz[fila][col] = VACIO
-                    self.x = col * TAM_BLOQUE
-                    self.y = fila * TAM_BLOQUE
-                    return
+        for capa in ("main", "foreground", "background"):
+            matriz = self.capas[capa]
+            for fila in range(FILAS):
+                for col in range(COLS):
+                    valor = matriz[fila][col]
+                    if valor == VACIO:
+                        continue
+                    clave = CLAVES_BLOQUE[valor]
+                    bloque = self.bloques[clave]
+                    if str(bloque["letra"]).upper() == "K":
+                        self.clave_jugador = clave
+                        matriz[fila][col] = VACIO
+                        self.x = col * TAM_BLOQUE
+                        self.y = fila * TAM_BLOQUE
+                        return
 
     def _cargar_imagen(self, ruta: Path) -> pygame.Surface | None:
         clave = str(ruta)
@@ -388,34 +424,35 @@ class Juego:
     def _construir_mascara_colision(self) -> pygame.Mask:
         superficie = pygame.Surface((ANCHO, ALTO), pygame.SRCALPHA)
         superficie.fill((0, 0, 0, 0))
-        for fila in range(FILAS):
-            for col in range(COLS):
-                valor = self.matriz[fila][col]
-                if valor == VACIO:
-                    continue
-                clave = CLAVES_BLOQUE[valor]
-                bloque = self.bloques[clave]
-                if not bloque["colisionable"]:
-                    continue
-                rect = pygame.Rect(col * TAM_BLOQUE, fila * TAM_BLOQUE, TAM_BLOQUE, TAM_BLOQUE)
-                preparada = self.superficies_bloques.get(clave)
-                if preparada is not None:
-                    imagen, offset = preparada
-                    superficie.blit(imagen, (rect.x + offset[0], rect.y + offset[1]))
-                else:
-                    superficie.fill((255, 255, 255, 255), rect)
+        for capa in CAPAS_NIVEL:
+            matriz = self.capas[capa]
+            for fila in range(FILAS):
+                for col in range(COLS):
+                    valor = matriz[fila][col]
+                    if valor == VACIO:
+                        continue
+                    clave = CLAVES_BLOQUE[valor]
+                    bloque = self.bloques[clave]
+                    if not bloque["colisionable"]:
+                        continue
+                    rect = pygame.Rect(col * TAM_BLOQUE, fila * TAM_BLOQUE, TAM_BLOQUE, TAM_BLOQUE)
+                    preparada = self.superficies_bloques.get(clave)
+                    if preparada is not None:
+                        imagen, offset = preparada
+                        superficie.blit(imagen, (rect.x + offset[0], rect.y + offset[1]))
+                    else:
+                        superficie.fill((255, 255, 255, 255), rect)
         return pygame.mask.from_surface(superficie, threshold=0)
 
-    def _renderizar_fondo(self) -> pygame.Surface:
-        fondo = pygame.Surface((ANCHO, ALTO)).convert()
-        fondo.fill(self.color_fondo)
+    def _dibujar_capa(self, superficie: pygame.Surface, capa: str) -> None:
         imagenes = []
+        matriz = self.capas[capa]
         for fila in range(FILAS):
             for col in range(COLS):
-                valor = self.matriz[fila][col]
-                rect = pygame.Rect(col * TAM_BLOQUE, fila * TAM_BLOQUE, TAM_BLOQUE, TAM_BLOQUE)
+                valor = matriz[fila][col]
                 if valor == VACIO:
                     continue
+                rect = pygame.Rect(col * TAM_BLOQUE, fila * TAM_BLOQUE, TAM_BLOQUE, TAM_BLOQUE)
                 clave = CLAVES_BLOQUE[valor]
                 bloque = self.bloques[clave]
                 preparada = self.superficies_bloques.get(clave)
@@ -423,9 +460,18 @@ class Juego:
                     imagen, offset = preparada
                     imagenes.append((imagen, rect.x + offset[0], rect.y + offset[1]))
                     continue
-                pygame.draw.rect(fondo, bloque["color"], rect)
+                pygame.draw.rect(superficie, bloque["color"], rect)
         for imagen, x, y in imagenes:
-            fondo.blit(imagen, (x, y))
+            superficie.blit(imagen, (x, y))
+
+    def _renderizar_fondo(self) -> pygame.Surface:
+        fondo = pygame.Surface((ANCHO, ALTO)).convert()
+        fondo.fill(self.color_fondo)
+        self._dibujar_capa(fondo, "background")
+        self._dibujar_capa(fondo, "main")
+        self.frente = pygame.Surface((ANCHO, ALTO), pygame.SRCALPHA).convert_alpha()
+        self.frente.fill((0, 0, 0, 0))
+        self._dibujar_capa(self.frente, "foreground")
         return fondo
 
     def _colision(self, x: int, y: int) -> bool:
@@ -523,7 +569,7 @@ class Juego:
                 nuevo_y = pelota.y + paso
                 if self._colision_pelota(int(round(pelota.x)), int(round(nuevo_y))):
                     if pelota.vy > 0:
-                        pelota.vy = -VELOCIDAD_SALTO
+                        pelota.vy = -VELOCIDAD_REBOTE_PELOTA
                     else:
                         pelota.vy = 0.0
                     break
@@ -616,8 +662,19 @@ class Juego:
             if evento.type == pygame.QUIT:
                 self.corriendo = False
             elif evento.type == pygame.KEYDOWN:
+                if evento.key == pygame.K_F11:
+                    self._alternar_pantalla_completa()
+                    continue
+                if self.ayuda_visible:
+                    if evento.key in (pygame.K_F1, pygame.K_h, pygame.K_ESCAPE):
+                        self.ayuda_visible = False
+                        self.teclas.clear()
+                    continue
                 if evento.key == pygame.K_ESCAPE:
                     self.corriendo = False
+                elif evento.key in (pygame.K_F1, pygame.K_h):
+                    self.ayuda_visible = True
+                    self.teclas.clear()
                 elif evento.key == pygame.K_LEFT:
                     self.teclas.add(pygame.K_LEFT)
                     self.invertido_horizontal = True
@@ -628,10 +685,30 @@ class Juego:
                     self.teclas.add(pygame.K_DOWN)
                 elif evento.key == pygame.K_SPACE:
                     self._iniciar_salto()
+                elif evento.key == pygame.K_F2:
+                    self.reiniciar = True
             elif evento.type == pygame.KEYUP:
                 self.teclas.discard(evento.key)
             elif evento.type == pygame.WINDOWFOCUSLOST:
                 self.teclas.clear()
+
+    def _alternar_pantalla_completa(self) -> None:
+        if self.pantalla_completa:
+            pygame.display.set_mode(self.tamano_ventana, pygame.RESIZABLE)
+            self.pantalla_completa = False
+        else:
+            self.tamano_ventana = pygame.display.get_surface().get_size()
+            pygame.display.set_mode((0, 0), pygame.FULLSCREEN)
+            self.pantalla_completa = True
+
+    def _reiniciar_juego(self) -> None:
+        pantalla_completa = self.pantalla_completa
+        tamano_ventana = self.tamano_ventana
+        if pygame.mixer.get_init():
+            pygame.mixer.stop()
+        self.__init__(self.nombre_nivel)
+        self.pantalla_completa = pantalla_completa
+        self.tamano_ventana = tamano_ventana
 
     def _dibujar_pelotas(self, superficie: pygame.Surface) -> None:
         for pelota in self.pelotas:
@@ -676,10 +753,69 @@ class Juego:
             pygame.Rect(self.x, self.y, TAM_BLOQUE, TAM_BLOQUE),
         )
 
+    def _fuente_ayuda(self, tamano: int, negrita: bool = False) -> pygame.font.Font:
+        clave = (tamano, negrita)
+        fuente = self.cache_fuentes.get(clave)
+        if fuente is None:
+            fuente = pygame.font.SysFont("monospace", tamano, bold=negrita)
+            self.cache_fuentes[clave] = fuente
+        return fuente
+
+    def _dibujar_ayuda(self, pantalla: pygame.Surface) -> None:
+        ancho, alto = pantalla.get_size()
+        velo = pygame.Surface((ancho, alto), pygame.SRCALPHA)
+        velo.fill((0, 0, 0, 185))
+        pantalla.blit(velo, (0, 0))
+
+        ancho_panel = min(ancho - 40, max(460, int(ancho * 0.62)))
+        alto_panel = min(alto - 40, max(340, int(alto * 0.70)))
+        panel = pygame.Rect(
+            (ancho - ancho_panel) // 2,
+            (alto - alto_panel) // 2,
+            ancho_panel,
+            alto_panel,
+        )
+        pygame.draw.rect(pantalla, (28, 28, 36), panel, border_radius=12)
+        pygame.draw.rect(pantalla, (255, 152, 0), panel, 2, border_radius=12)
+
+        titulo = self._fuente_ayuda(max(22, int(alto * 0.04)), True).render(
+            "CONTROLES", True, (255, 184, 77)
+        )
+        pantalla.blit(
+            titulo,
+            titulo.get_rect(center=(panel.centerx, panel.y + int(alto_panel * 0.11))),
+        )
+
+        tamano_linea = max(16, int(alto * 0.025))
+        fuente = self._fuente_ayuda(tamano_linea)
+        lineas = [
+            "← / →     Mover a K",
+            "Espacio   Saltar",
+            "↓         Caída rápida",
+            "F1 / H    Mostrar / cerrar ayuda",
+            "F11       Pantalla completa",
+            "F2        Reiniciar nivel",
+            "Esc       Cerrar ayuda / salir",
+        ]
+        y = panel.y + int(alto_panel * 0.22)
+        for linea in lineas:
+            texto = fuente.render(linea, True, (235, 235, 245))
+            pantalla.blit(texto, (panel.x + int(ancho_panel * 0.08), y))
+            y += int(tamano_linea * 1.65)
+
+        pie = self._fuente_ayuda(max(14, int(alto * 0.021))).render(
+            "Pulsa F1, H o Esc para cerrar", True, (180, 180, 190)
+        )
+        pantalla.blit(
+            pie,
+            pie.get_rect(center=(panel.centerx, panel.bottom - int(alto_panel * 0.07))),
+        )
+
     def _dibujar(self) -> None:
         self.superficie_juego.blit(self.fondo, (0, 0))
         self._dibujar_pelotas(self.superficie_juego)
         self._dibujar_jugador(self.superficie_juego)
+        self.superficie_juego.blit(self.frente, (0, 0))
 
         pantalla = pygame.display.get_surface()
         if pantalla is None:
@@ -702,15 +838,21 @@ class Juego:
             )
             imagen = self.superficie_escalada
         pantalla.blit(imagen, (x, y))
+        if self.ayuda_visible:
+            self._dibujar_ayuda(pantalla)
         pygame.display.flip()
 
     def ejecutar(self) -> None:
         while self.corriendo:
             dt = min(self.reloj.tick(FPS) / 1000.0, DT_MAXIMO)
             self._manejar_eventos()
+            if self.reiniciar:
+                self._reiniciar_juego()
+                continue
             if not self.corriendo:
                 break
-            self._actualizar(dt)
+            if not self.ayuda_visible:
+                self._actualizar(dt)
             self._dibujar()
 
 

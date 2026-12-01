@@ -146,6 +146,11 @@ def test_level_starts_empty_and_paints_hex_block(qapp):
     window.level_editor.canvas._pintar(QPoint(0, 0), True)
     assert window.level_editor.matriz[0][0] == main.VACIO
 
+    window.level_editor.capa_selector.setCurrentText("Fondo (color)")
+    window.level_editor._seleccionar_slot(10)
+    window.level_editor.canvas._pintar(QPoint(0, 0), False)
+    assert window.level_editor.matriz[0][0] == main.VACIO
+
 
 def test_nombre_nivel_valido():
     assert main.nombre_nivel_valido("nivel1")
@@ -161,6 +166,13 @@ def test_guardar_y_abrir_nivel_con_conexiones(qapp):
     editor = window.level_editor
     editor._seleccionar_slot(3)
     editor.canvas._pintar(QPoint(0, 0), False)
+    editor.capa_selector.setCurrentText("Background")
+    editor._seleccionar_slot(2)
+    editor.canvas._pintar(QPoint(32, 0), False)
+    editor.capa_selector.setCurrentText("Foreground")
+    editor._seleccionar_slot(4)
+    editor.canvas._pintar(QPoint(64, 0), False)
+    editor.capa_selector.setCurrentText("Main")
     editor.conexion_inputs["izquierda"].setText("nivel_oeste")
     editor.conexion_inputs["derecha"].setText("nivel_este")
     editor.conexion_inputs["arriba"].setText("nivel_norte")
@@ -172,7 +184,10 @@ def test_guardar_y_abrir_nivel_con_conexiones(qapp):
     assert ruta.is_file()
     data = json.loads(ruta.read_text(encoding="utf-8"))
     assert data["nombre"] == "nivel1"
-    assert data["matriz"][0][0] == 3
+    assert data["capas"]["main"][0][0] == 3
+    assert data["capas"]["background"][0][1] == 2
+    assert data["capas"]["foreground"][0][2] == 4
+    assert "matriz" not in data
     assert data["conexiones"] == {
         "izquierda": "nivel_oeste",
         "derecha": "nivel_este",
@@ -186,6 +201,9 @@ def test_guardar_y_abrir_nivel_con_conexiones(qapp):
     editor.conexion_inputs["izquierda"].setText("")
     editor._aplicar_nivel(main.cargar_nivel("nivel1"))
     assert editor.nombre_nivel == "nivel1"
+    assert editor.capas["main"][0][0] == 3
+    assert editor.capas["background"][0][1] == 2
+    assert editor.capas["foreground"][0][2] == 4
     assert editor.matriz[0][0] == 3
     assert editor.conexion_inputs["izquierda"].text() == "nivel_oeste"
     assert editor.fondo == [12, 34, 56]
@@ -271,6 +289,14 @@ def test_renderizar_nivel_incluye_imagenes_y_colores(qapp, tmp_path):
     imagen_fondo = main.renderizar_nivel(matriz, bloques, [1, 2, 3])
     fondo_q = imagen_fondo.toImage().pixelColor(2, main.TAM_BLOQUE + 2)
     assert (fondo_q.red(), fondo_q.green(), fondo_q.blue()) == (1, 2, 3)
+
+    capas = {capa: main.matriz_vacia() for capa in ("background", "main", "foreground")}
+    capas["background"][0][0] = 5
+    capas["main"][0][0] = 6
+    capas["foreground"][0][0] = 7
+    imagen_capas = main.renderizar_nivel(capas, bloques, [1, 2, 3])
+    capas_q = imagen_capas.toImage().pixelColor(16, 16)
+    assert (capas_q.red(), capas_q.green(), capas_q.blue()) == tuple(bloques["7"]["color"])
 
 
 def test_level_has_preview_button(qapp):

@@ -4,23 +4,24 @@
 Single-file PyQt6 desktop level editor for "Keystone Kappers Tribute", in `main_editor.py`.
 The main window has two tabs:
 - **Paleta** (`PaletteEditorWidget`) — edits letter + RGB of the 16 blocks (`0`-`9`, `A`-`F`) in `bloques.json`, with a 16-color preset palette (`PALETA_RETRO`), per-block type/collidable/description, and an optional image shown as a separate thumbnail.
-- **Nivel** (`LevelEditorWidget` + `LevelCanvas`) — paints a 20x15 / 32px tile grid (left click paints the active block, right click erases) and saves/loads named levels under `niveles/`, with left/right/up/down connections. "Vista previa" renders the level to a 640x480 `QPixmap` (`renderizar_nivel()`): tiles with a usable slot image draw only the image (no color/letter/border), otherwise color + letter. Images render above the tile background; when `redimensionar` is false and the image exceeds 32x32, it is drawn at native size anchored to the tile's top-left.
+- **Nivel** (`LevelEditorWidget` + `LevelCanvas`) — each level has four layers: `fondo` color, `background`, `main`, and `foreground` tile matrices (20x15 / 32px). A layer selector chooses what to edit: `Fondo (color)` shows only the background color and disables tile painting; the three tile layers show only the active layer over a checkerboard and accept paint/erase. `Limpiar` clears the active layer (or resets the background color). Layers render in the order `fondo`, `background`, `main`, `foreground`. "Vista previa" renders all tile layers to a 640x480 `QPixmap` (`renderizar_nivel()`): tiles with a usable slot image draw only the image (no color/letter/border), otherwise only the block color. Images render above the tile background; when `redimensionar` is false and the image exceeds 32x32, it is drawn at native size anchored to the tile's top-left.
 
 `PLANTILLA.md` is a reference guide/template for the PyQt6 structure; it is not application code.
 
-Python >=3.10 (running 3.12). Only runtime dep is PyQt6.
+Python >=3.10 (running 3.12). Runtime deps: PyQt6, pygame and Pillow.
 
 ## Setup (no venv)
 ```
-python3 -m pip install --user --break-system-packages PyQt6 pytest ruff
+python3 -m pip install --user --break-system-packages PyQt6 pygame Pillow pytest ruff
 ```
 `--break-system-packages` is required on Debian/Ubuntu (PEP 668); deps live in `~/.local`.
 
 ## Run
 ```
-python3 main_editor.py
+python3 main_editor.py   # editor
+python3 main.py          # juego pygame
 ```
-Needs a display. Importing the module builds no widgets, so headless runs only prove import.
+Needs a display. Importing the editor builds no widgets, so headless runs only prove import.
 
 ## Test / lint
 ```
@@ -34,7 +35,7 @@ ruff format --check .                   # clean
 ## Files / data contracts
 Everything resolves from the repo root via `Path(__file__).resolve().parent`:
 - `bloques.json` — live customized palette: object `"0"`..`"9"`, `"A"`..`"F"` -> `{"letra": <1 char>, "color": [r,g,b], "tipo": <one of TIPOS_BLOQUE>, "colisionable": <bool>, "imagen": <str path or "">, "descripcion": <str>, "redimensionar": <bool>}`. Written by the Paleta tab; read by the Nivel tab. Missing keys/fields fall back to defaults; do not reset the file blindly. `imagen` (PNG/GIF/JPEG) is only rendered as the Paleta thumbnail (scaled to 32x32 when `redimensionar` is true); the Nivel canvas always draws color + letter. `descripcion` is free text for the block's in-game role.
-- `niveles/<nombre>.json` — one file per named level: `{"nombre": <str>, "matriz": <15x20 ints>, "conexiones": {"izquierda": <str>, "derecha": <str>, "arriba": <str>, "abajo": <str>}}`. `-1` (`VACIO`) empty, `0`..`15` index `bloques.json` (`clave_bloque()` converts an int to its hex key). Invalid names/corrupt files fall back to an empty level. Legacy bare-matrix `nivel.json` is still read at startup only.
+- `niveles/<nombre>.json` — one file per named level: `{"nombre": <str>, "capas": {"background": <15x20 ints>, "main": <15x20 ints>, "foreground": <15x20 ints>}, "conexiones": {"izquierda": <str>, "derecha": <str>, "arriba": <str>, "abajo": <str>}, "fondo": [r,g,b]}`. `-1` (`VACIO`) empty, `0`..`15` index `bloques.json`. Legacy files with `"matriz"` (or a bare matrix) load it as the `main` layer; new saves use `"capas"`. Invalid names/corrupt files fall back to an empty level. The pygame game in `main.py` reads the same layers and draws `background` and `main` below K/the ball, then `foreground` above them.
 - `config.xml` — gitignored; stores window geometry, `dark_mode`, `last_image_dir`, and `last_level`. Managed by `MainWindow`; a real app run writes it, and startup reopens the last saved level (or the most recently modified one when no `last_level` is stored).
 - `icon.png` (256x256 app icon + About image) + `resources/icons/*.svg` (orange `#FF9800` menu/button icons).
 

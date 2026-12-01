@@ -63,7 +63,10 @@ python3 main.py nombre_del_nivel
 - `←` / `→`: mover a K horizontalmente.
 - `Espacio`: saltar.
 - `↓`: caída rápida.
-- `Esc`: salir.
+- `F1` / `H`: mostrar u ocultar la ayuda (pausa el juego).
+- `F11`: alternar pantalla completa.
+- `F2`: reiniciar el nivel actual.
+- `Esc`: cerrar la ayuda o salir.
 
 La ventana es redimensionable y se puede maximizar. El juego se renderiza a 640×480 y se
 escala manteniendo la proporción 4:3 con letterboxing.
@@ -90,13 +93,34 @@ el color + letra y, aparte, una miniatura de la imagen. La casilla **Redimension
 
 ### Nivel
 
-Pinta una matriz de 20×15 celdas (clic izquierdo pinta, clic derecho borra). Cada nivel se
-guarda con un nombre en `niveles/<nombre>.json` e incluye:
+Cada nivel tiene cuatro capas, dibujadas en este orden:
+
+1. **Fondo**: color plano del nivel.
+2. **Background**: matriz de 20×15.
+3. **Main**: matriz de 20×15.
+4. **Foreground**: matriz de 20×15, por encima del jugador y la pelota.
+
+En el selector **Capa activa** eliges qué capa editar. La cuadrícula muestra únicamente
+los elementos de la capa activa:
+
+- **Fondo (color)**: solo se muestra el color de fondo; no se pueden colocar bloques.
+  Se edita con **Elegir color...**.
+- **Background / Main / Foreground**: se muestra solo esa capa de tiles, con un fondo a
+  cuadros para representar las zonas transparentes. Clic izquierdo pinta y clic derecho
+  borra en la capa seleccionada.
+
+**Limpiar** vacía la capa activa; si está seleccionado Fondo, restablece el color inicial.
+
+Cada nivel se guarda con un nombre en `niveles/<nombre>.json`:
 
 ```json
 {
   "nombre": "nivel1",
-  "matriz": "15x20 enteros",
+  "capas": {
+    "background": "15x20 enteros",
+    "main": "15x20 enteros",
+    "foreground": "15x20 enteros"
+  },
   "conexiones": {
     "izquierda": "",
     "derecha": "",
@@ -107,20 +131,22 @@ guarda con un nombre en `niveles/<nombre>.json` e incluye:
 }
 ```
 
-- El grupo **Fondo** permite elegir el color de fondo del nivel con un selector de color.
-- **Vista previa** genera una imagen 640×480 usando las imágenes de los bloques. Si un
-  bloque no tiene imagen, se dibuja solo con su color, sin letra.
+- Los niveles antiguos con `"matriz"` se cargan usando esa matriz como capa `main`.
+- **Vista previa** genera una imagen 640×480 usando las tres capas de tiles. Si un bloque
+  no tiene imagen, se dibuja solo con su color, sin letra.
 - Si una imagen supera 32×32 y no está marcada como redimensionable, se dibuja a tamaño
   original desde la esquina superior izquierda del bloque.
+- El juego dibuja Fondo → Background → Main → K/pelota → Foreground.
 - Usa **Guardar**, **Guardar como** y **Abrir** para gestionar los niveles.
-- El lienzo de edición sigue mostrando las letras para facilitar la edición.
+- El lienzo de edición muestra solo la capa activa y las letras de sus bloques.
+- La **Vista previa** y el juego componen todas las capas en orden.
 
 ## Persistencia
 
 - `config.xml` (ignorado por git): geometría de la ventana, tema oscuro, último directorio
   de imágenes y último nivel abierto.
 - `bloques.json`: paleta y configuración de bloques.
-- `niveles/<nombre>.json`: matriz, conexiones y color de fondo de cada nivel.
+- `niveles/<nombre>.json`: capas de tiles, conexiones y color de fondo de cada nivel.
 
 ## Test / Lint
 

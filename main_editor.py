@@ -56,6 +56,14 @@ NIVEL_FILE = BASE_DIR / "nivel.json"
 NIVELES_DIR = BASE_DIR / "niveles"
 
 CONEXIONES = ("izquierda", "derecha", "arriba", "abajo")
+CAPAS_NIVEL = ("background", "main", "foreground")
+CAPAS_SELECCION = ("fondo", "background", "main", "foreground")
+ETIQUETAS_CAPA = {
+    "fondo": "Fondo (color)",
+    "background": "Background",
+    "main": "Main",
+    "foreground": "Foreground",
+}
 
 TAM_BLOQUE = 32
 COLS = 20
@@ -262,27 +270,40 @@ def _normalizar_color_fondo(valor) -> list[int]:
         return list(COLOR_FONDO_INICIAL)
 
 
-def normalizar_nivel(data) -> dict:
+def capas_vacias() -> dict[str, list[list[int]]]:
+    return {capa: matriz_vacia() for capa in CAPAS_NIVEL}
+
+
+def _normalizar_capas(data) -> dict[str, list[list[int]]]:
+    capas = capas_vacias()
     if _matriz_valida(data):
-        return {
-            "nombre": "",
-            "matriz": data,
-            "conexiones": conexiones_vacias(),
-            "fondo": list(COLOR_FONDO_INICIAL),
-        }
+        capas["main"] = [fila[:] for fila in data]
+        return capas
+    if isinstance(data, dict):
+        fuente = data.get("capas")
+        main_desde_capas = False
+        if isinstance(fuente, dict):
+            for capa in CAPAS_NIVEL:
+                if _matriz_valida(fuente.get(capa)):
+                    capas[capa] = [fila[:] for fila in fuente[capa]]
+                    if capa == "main":
+                        main_desde_capas = True
+        if not main_desde_capas and _matriz_valida(data.get("matriz")):
+            capas["main"] = [fila[:] for fila in data["matriz"]]
+    return capas
+
+
+def normalizar_nivel(data) -> dict:
+    capas = _normalizar_capas(data)
     nombre = ""
-    matriz = matriz_vacia()
     conexiones = conexiones_vacias()
     fondo = list(COLOR_FONDO_INICIAL)
     if isinstance(data, dict):
-        candidata = data.get("matriz")
-        if _matriz_valida(candidata):
-            matriz = candidata
         conexiones = _normalizar_conexiones(data.get("conexiones"))
         fondo = _normalizar_color_fondo(data.get("fondo"))
         if isinstance(data.get("nombre"), str):
             nombre = data["nombre"]
-    return {"nombre": nombre, "matriz": matriz, "conexiones": conexiones, "fondo": fondo}
+    return {"nombre": nombre, "capas": capas, "conexiones": conexiones, "fondo": fondo}
 
 
 def ruta_nivel(nombre: str) -> Path:
@@ -319,12 +340,10 @@ def guardar_nivel(nivel: dict, nombre: str | None = None) -> Path:
     nombre = nombre if nombre is not None else str(nivel.get("nombre", ""))
     if not nombre_nivel_valido(nombre):
         raise ValueError("Nombre de nivel inválido")
-    matriz = nivel.get("matriz")
-    if not _matriz_valida(matriz):
-        matriz = matriz_vacia()
+    capas = _normalizar_capas({"capas": nivel.get("capas"), "matriz": nivel.get("matriz")})
     payload = {
         "nombre": nombre,
-        "matriz": matriz,
+        "capas": capas,
         "conexiones": _normalizar_conexiones(nivel.get("conexiones")),
         "fondo": _normalizar_color_fondo(nivel.get("fondo")),
     }
@@ -731,42 +750,65 @@ class LevelCanvas(QWidget):
         self.setFixedSize(COLS * TAM_BLOQUE, FILAS * TAM_BLOQUE)
         self._fuente = QFont("monospace", 12, QFont.Weight.Bold)
 
+    def _pintar_cuadros(self, painter: QPainter) -> None:
+        lado = TAM_BLOQUE // 2
+        for y in range(0, self.height(), lado):
+            for x in range(0, self.width(), lado):
+                color = (
+                    QColor(242, 242, 244)
+                    if (x // lado + y // lado) % 2 == 0
+                    else QColor(224, 224, 230)
+                )
+                painter.fillRect(x, y, lado, lado, color)
+
     def paintEvent(self, event) -> None:
         painter = QPainter(self)
-        color_fondo = QColor(*self.editor.fondo)
+        capa = self.editor.capa_activa
+        if capa == "fondo":
+            painter.fillRect(self.rect(), QColor(*self.editor.fondo))
+        else:
+            self._pintar_cuadros(painter)
+        painter.setPen(QColor(38, 38, 48))
         for fila in range(FILAS):
             for col in range(COLS):
-                valor = self.editor.matriz[fila][col]
-                rect = QRect(col * TAM_BLOQUE, fila * TAM_BLOQUE, TAM_BLOQUE, TAM_BLOQUE)
-                if valor == VACIO:
-                    painter.fillRect(rect, color_fondo)
-                    painter.setPen(QColor(38, 38, 48))
-                    painter.drawRect(rect)
-                    continue
-                clave = clave_bloque(valor)
-                bloque = self.editor.bloques.get(clave, {"letra": "?", "color": [150, 150, 150]})
-                color = bloque["color"]
-                painter.fillRect(rect, QColor(color[0], color[1], color[2]))
-                painter.setPen(QColor(30, 30, 38))
-                painter.drawRect(rect)
-                if self.editor.mostrar_letras:
-                    painter.setPen(_color_contraste(color))
-                    painter.setFont(self._fuente)
-                    painter.drawText(
-                        rect,
-                        Qt.AlignmentFlag.AlignCenter,
-                        str(bloque["letra"])[:1],
+                painter.drawRect(QRect(col * TAM_BLOQUE, fila * TAM_BLOQUE, TAM_BLOQUE, TAM_BLOQUE))
+        if capa in CAPAS_NIVEL:
+            matriz = self.editor.capas[capa]
+            for fila in range(FILAS):
+                for col in range(COLS):
+                    valor = matriz[fila][col]
+                    if valor == VACIO:
+                        continue
+                    rect = QRect(col * TAM_BLOQUE, fila * TAM_BLOQUE, TAM_BLOQUE, TAM_BLOQUE)
+                    clave = clave_bloque(valor)
+                    bloque = self.editor.bloques.get(
+                        clave, {"letra": "?", "color": [150, 150, 150]}
                     )
+                    color = bloque["color"]
+                    painter.fillRect(rect, QColor(color[0], color[1], color[2]))
+                    painter.setPen(QColor(30, 30, 38))
+                    painter.drawRect(rect)
+                    if self.editor.mostrar_letras:
+                        painter.setPen(_color_contraste(color))
+                        painter.setFont(self._fuente)
+                        painter.drawText(
+                            rect,
+                            Qt.AlignmentFlag.AlignCenter,
+                            str(bloque["letra"])[:1],
+                        )
         painter.end()
 
     def _pintar(self, punto, borrar: bool) -> None:
+        if self.editor.capa_activa not in CAPAS_NIVEL:
+            return
         col = punto.x() // TAM_BLOQUE
         fila = punto.y() // TAM_BLOQUE
         if not (0 <= col < COLS and 0 <= fila < FILAS):
             return
         nuevo = VACIO if borrar else self.editor.slot_activo
-        if self.editor.matriz[fila][col] != nuevo:
-            self.editor.matriz[fila][col] = nuevo
+        matriz = self.editor.capas[self.editor.capa_activa]
+        if matriz[fila][col] != nuevo:
+            matriz[fila][col] = nuevo
             self.update()
 
     def mousePressEvent(self, event) -> None:
@@ -783,53 +825,59 @@ class LevelCanvas(QWidget):
             self._pintar(event.position().toPoint(), True)
 
 
-def renderizar_nivel(
-    matriz: list[list[int]], bloques: dict, fondo: list[int] | None = None
-) -> QPixmap:
+def _capas_para_render(capas) -> dict[str, list[list[int]]]:
+    if isinstance(capas, dict) and "capas" in capas:
+        return _normalizar_capas(capas)
+    if isinstance(capas, dict):
+        return _normalizar_capas({"capas": capas})
+    return _normalizar_capas(capas)
+
+
+def renderizar_nivel(capas, bloques: dict, fondo: list[int] | None = None) -> QPixmap:
+    capas_norm = _capas_para_render(capas)
     pixmap = QPixmap(COLS * TAM_BLOQUE, FILAS * TAM_BLOQUE)
     color_fondo = QColor(*_normalizar_color_fondo(fondo))
     pixmap.fill(color_fondo)
     painter = QPainter(pixmap)
-    imagenes: list[tuple[QRect, QPixmap, dict]] = []
-    for fila in range(FILAS):
-        for col in range(COLS):
-            valor = matriz[fila][col]
-            rect = QRect(col * TAM_BLOQUE, fila * TAM_BLOQUE, TAM_BLOQUE, TAM_BLOQUE)
-            if valor == VACIO:
-                painter.fillRect(rect, color_fondo)
-                painter.setPen(QColor(38, 38, 48))
-                painter.drawRect(rect)
-                continue
-            clave = clave_bloque(valor)
-            bloque = bloques.get(clave, BLOQUES_DEFAULT.get(clave, {}))
-            ruta_imagen = _ruta_imagen(bloque.get("imagen", ""))
-            imagen = QPixmap(str(ruta_imagen)) if ruta_imagen is not None else QPixmap()
-            if not imagen.isNull():
-                imagenes.append((rect, imagen, bloque))
-                continue
-            color = bloque.get("color", [150, 150, 150])
-            painter.fillRect(rect, QColor(color[0], color[1], color[2]))
-    for rect, imagen, bloque in imagenes:
-        if bloque.get("redimensionar"):
-            escalada = imagen.scaled(
-                TAM_BLOQUE,
-                TAM_BLOQUE,
-                Qt.AspectRatioMode.IgnoreAspectRatio,
-                Qt.TransformationMode.SmoothTransformation,
-            )
-            painter.drawPixmap(rect.topLeft(), escalada)
-        elif imagen.width() > TAM_BLOQUE or imagen.height() > TAM_BLOQUE:
-            painter.drawPixmap(rect.topLeft(), imagen)
-        else:
-            escalada = imagen.scaled(
-                TAM_BLOQUE,
-                TAM_BLOQUE,
-                Qt.AspectRatioMode.KeepAspectRatio,
-                Qt.TransformationMode.SmoothTransformation,
-            )
-            x = rect.x() + (TAM_BLOQUE - escalada.width()) // 2
-            y = rect.y() + (TAM_BLOQUE - escalada.height()) // 2
-            painter.drawPixmap(x, y, escalada)
+    for capa in CAPAS_NIVEL:
+        matriz = capas_norm[capa]
+        imagenes: list[tuple[QRect, QPixmap, dict]] = []
+        for fila in range(FILAS):
+            for col in range(COLS):
+                valor = matriz[fila][col]
+                if valor == VACIO:
+                    continue
+                rect = QRect(col * TAM_BLOQUE, fila * TAM_BLOQUE, TAM_BLOQUE, TAM_BLOQUE)
+                clave = clave_bloque(valor)
+                bloque = bloques.get(clave, BLOQUES_DEFAULT.get(clave, {}))
+                ruta_imagen = _ruta_imagen(bloque.get("imagen", ""))
+                imagen = QPixmap(str(ruta_imagen)) if ruta_imagen is not None else QPixmap()
+                if not imagen.isNull():
+                    imagenes.append((rect, imagen, bloque))
+                    continue
+                color = bloque.get("color", [150, 150, 150])
+                painter.fillRect(rect, QColor(color[0], color[1], color[2]))
+        for rect, imagen, bloque in imagenes:
+            if bloque.get("redimensionar"):
+                escalada = imagen.scaled(
+                    TAM_BLOQUE,
+                    TAM_BLOQUE,
+                    Qt.AspectRatioMode.IgnoreAspectRatio,
+                    Qt.TransformationMode.SmoothTransformation,
+                )
+                painter.drawPixmap(rect.topLeft(), escalada)
+            elif imagen.width() > TAM_BLOQUE or imagen.height() > TAM_BLOQUE:
+                painter.drawPixmap(rect.topLeft(), imagen)
+            else:
+                escalada = imagen.scaled(
+                    TAM_BLOQUE,
+                    TAM_BLOQUE,
+                    Qt.AspectRatioMode.KeepAspectRatio,
+                    Qt.TransformationMode.SmoothTransformation,
+                )
+                x = rect.x() + (TAM_BLOQUE - escalada.width()) // 2
+                y = rect.y() + (TAM_BLOQUE - escalada.height()) // 2
+                painter.drawPixmap(x, y, escalada)
     painter.end()
     return pixmap
 
@@ -895,9 +943,10 @@ class LevelEditorWidget(QWidget):
         else:
             nivel = cargar_nivel()
         self.nombre_nivel = nivel["nombre"]
-        self.matriz = nivel["matriz"]
+        self.capas = _normalizar_capas(nivel)
         self.conexiones = nivel["conexiones"]
         self.fondo = _normalizar_color_fondo(nivel.get("fondo"))
+        self.capa_activa = "main"
         self.slot_activo = 0
         self.mostrar_letras = True
         self.slot_buttons: list[QPushButton] = []
@@ -931,6 +980,16 @@ class LevelEditorWidget(QWidget):
         fila_nombre.addWidget(self.nombre_label)
         fila_nombre.addStretch()
         controles.addLayout(fila_nombre)
+
+        fila_capa = QHBoxLayout()
+        fila_capa.addWidget(QLabel("Capa activa:"))
+        self.capa_selector = QComboBox()
+        for capa in CAPAS_SELECCION:
+            self.capa_selector.addItem(ETIQUETAS_CAPA[capa], capa)
+        self.capa_selector.currentIndexChanged.connect(self._on_capa_changed)
+        fila_capa.addWidget(self.capa_selector)
+        fila_capa.addStretch()
+        controles.addLayout(fila_capa)
 
         archivo_grid = QGridLayout()
         abrir_btn = QPushButton(_icon("folder_open"), "Abrir")
@@ -1005,7 +1064,31 @@ class LevelEditorWidget(QWidget):
     def _seleccionar_slot(self, numero: int) -> None:
         self.slot_activo = numero
         self._actualizar_slots()
-        self.status.setText(f"Bloque {clave_bloque(numero)} seleccionado")
+        if self.capa_activa == "fondo":
+            self.status.setText("Capa Fondo: elige un color; no se colocan bloques")
+        else:
+            self.status.setText(
+                f"Bloque {clave_bloque(numero)} seleccionado · "
+                f"Capa: {ETIQUETAS_CAPA[self.capa_activa]}"
+            )
+
+    def _actualizar_estado_capa(self) -> None:
+        habilitado = self.capa_activa != "fondo"
+        for boton in self.slot_buttons:
+            boton.setEnabled(habilitado)
+        self.check_letras.setEnabled(habilitado)
+
+    def _on_capa_changed(self, _indice: int) -> None:
+        capa = self.capa_selector.currentData()
+        if capa not in CAPAS_SELECCION:
+            return
+        self.capa_activa = capa
+        self._actualizar_estado_capa()
+        if capa == "fondo":
+            self.status.setText("Capa Fondo: elige un color; no se colocan bloques")
+        else:
+            self.status.setText(f"Capa activa: {ETIQUETAS_CAPA[capa]}")
+        self.canvas.update()
 
     def _on_toggle_letras(self, activo: bool) -> None:
         self.mostrar_letras = activo
@@ -1032,14 +1115,26 @@ class LevelEditorWidget(QWidget):
 
     def _aplicar_nivel(self, nivel: dict) -> None:
         self.nombre_nivel = str(nivel.get("nombre", ""))
-        self.matriz = nivel.get("matriz", matriz_vacia())
+        self.capas = _normalizar_capas(nivel)
         self.conexiones = nivel.get("conexiones", conexiones_vacias())
         self.fondo = _normalizar_color_fondo(nivel.get("fondo"))
+        if self.capa_activa not in CAPAS_SELECCION:
+            self.capa_activa = "main"
+        indice = self.capa_selector.findData(self.capa_activa)
+        if indice >= 0:
+            self.capa_selector.blockSignals(True)
+            self.capa_selector.setCurrentIndex(indice)
+            self.capa_selector.blockSignals(False)
+        self._actualizar_estado_capa()
         for nombre, campo in self.conexion_inputs.items():
             campo.setText(self.conexiones.get(nombre, ""))
         self._actualizar_nombre()
         self._actualizar_muestra_fondo()
         self.canvas.update()
+
+    @property
+    def matriz(self) -> list[list[int]]:
+        return self.capas["main"]
 
     def _leer_conexiones(self) -> dict[str, str]:
         return {nombre: campo.text().strip() for nombre, campo in self.conexion_inputs.items()}
@@ -1048,7 +1143,7 @@ class LevelEditorWidget(QWidget):
         self.conexiones = self._leer_conexiones()
         nivel = {
             "nombre": nombre,
-            "matriz": self.matriz,
+            "capas": self.capas,
             "conexiones": self.conexiones,
             "fondo": self.fondo,
         }
@@ -1103,7 +1198,7 @@ class LevelEditorWidget(QWidget):
 
     def vista_previa(self) -> None:
         self._sincronizar_bloques_paleta()
-        pixmap = renderizar_nivel(self.matriz, self.bloques, self.fondo)
+        pixmap = renderizar_nivel(self.capas, self.bloques, self.fondo)
         ventana = self.window()
         dark_mode = bool(getattr(ventana, "dark_mode", False))
         LevelPreviewDialog(pixmap, self.nombre_nivel, self, dark_mode=dark_mode).exec()
@@ -1123,9 +1218,17 @@ class LevelEditorWidget(QWidget):
         self.status.setText(f"Nivel '{nombre}' abierto")
 
     def limpiar(self) -> None:
-        self.matriz = matriz_vacia()
+        if self.capa_activa == "fondo":
+            self.fondo = list(COLOR_FONDO_INICIAL)
+            self._actualizar_muestra_fondo()
+            self.canvas.update()
+            self.status.setText("Fondo restablecido al color inicial")
+            return
+        if self.capa_activa not in CAPAS_NIVEL:
+            return
+        self.capas[self.capa_activa] = matriz_vacia()
         self.canvas.update()
-        self.status.setText("Nivel limpiado")
+        self.status.setText(f"Capa {ETIQUETAS_CAPA[self.capa_activa]} limpiada")
 
     def recargar_bloques(self) -> None:
         self.bloques = cargar_bloques()
