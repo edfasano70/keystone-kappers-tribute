@@ -65,6 +65,7 @@ PALETA_RETRO = [
 EXTENSIONES_IMAGEN = {".png", ".gif", ".jpeg", ".jpg"}
 NIVEL_INICIAL = "nivel1"
 
+FONT_PATH = BASE_DIR / "assets" / "fonts" / "PressStart2P-vaV7.ttf"
 COLOR_FONDO_INICIAL = (50, 205, 50)
 COLOR_BARRAS = (0, 0, 0)
 
@@ -1401,7 +1402,10 @@ class Juego:
         clave = (tamano, negrita)
         fuente = self.cache_fuentes.get(clave)
         if fuente is None:
-            fuente = pygame.font.SysFont("monospace", tamano, bold=negrita)
+            if FONT_PATH.exists():
+                fuente = pygame.font.Font(str(FONT_PATH), tamano)
+            else:
+                fuente = pygame.font.SysFont("monospace", tamano, bold=negrita)
             self.cache_fuentes[clave] = fuente
         return fuente
 
