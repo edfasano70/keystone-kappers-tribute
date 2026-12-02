@@ -23,6 +23,7 @@ EXTENSIONES_SONIDO = {".wav", ".ogg", ".mp3"}
 SPRITE_CARRERA = BASE_DIR / "assets" / "sprites" / "k_run.gif"
 SPRITE_REPOSO = BASE_DIR / "assets" / "sprites" / "k_rest.gif"
 SPRITE_SALTO = BASE_DIR / "assets" / "sprites" / "k_jump.gif"
+SPRITE_AGACHADO = BASE_DIR / "assets" / "sprites" / "k_down.gif"
 ESCALA_DURACION_REPOSO = 2.0
 
 COLS = 20
@@ -41,6 +42,7 @@ CLAVE_BIPLANO = CLAVES_BLOQUE[8]
 VELOCIDAD_BIPLANO = 200.0
 CLAVE_RADIO = CLAVES_BLOQUE[11]
 CLAVES_RECOGIBLES = (CLAVES_BLOQUE[9], CLAVES_BLOQUE[10], CLAVE_RADIO)
+CLAVE_FINISH = CLAVES_BLOQUE[14]
 TIEMPO_DETENIDO = 3.0
 PALETA_RETRO = [
     (210, 95, 25),
@@ -77,6 +79,10 @@ VELOCIDAD_LATERAL_PELOTA = -100.0
 SILENCIO_ENTRE_PASOS = 0.020
 DT_MAXIMO = 0.05
 FPS = 60
+TIEMPO_INICIAL = 60.0
+PUNTOS_RECOGIBLE = 50
+PUNTOS_POR_SEGUNDO = 100
+ALTO_FRANJA_HUD = TAM_BLOQUE
 TAMANO_INICIAL = (960, 720)
 
 
@@ -212,6 +218,12 @@ def cargar_nivel(nombre: str) -> dict:
     return {"capas": capas, "conexiones": conexiones, "fondo": fondo}
 
 
+def listar_niveles() -> list[str]:
+    if not NIVELES_DIR.is_dir():
+        return []
+    return sorted(ruta.stem for ruta in NIVELES_DIR.glob("*.json") if ruta.is_file())
+
+
 def cargar_primera_pantalla() -> str:
     try:
         with open(PROYECTO_FILE, encoding="utf-8") as archivo:
@@ -283,6 +295,8 @@ class Pelota:
     y: float
     vy: float
     vx: float
+    x_inicial: float = 0.0
+    y_inicial: float = 0.0
 
 
 @dataclass
@@ -291,6 +305,7 @@ class BloqueMovil:
     capa: str
     x: float
     y: int
+    x_inicial: float = 0.0
 
 
 @dataclass
@@ -304,9 +319,27 @@ class Recogible:
     mascara: pygame.Mask
 
 
+@dataclass
+class EstadoPantalla:
+    nombre: str
+    capas: dict[str, list[list[int]]]
+    conexiones: dict[str, str]
+    color_fondo: tuple[int, int, int]
+    recogibles: list[Recogible]
+    pelotas: list[Pelota]
+    bloques_moviles: list[BloqueMovil]
+    mascara_colision: pygame.Mask
+    mascara_finish: pygame.Mask
+    fondo: pygame.Surface
+    capa_main: pygame.Surface
+    frente: pygame.Surface
+    inicio_k: tuple[int, int] | None = None
+
+
 class Juego:
     def __init__(self, nombre_nivel: str = NIVEL_INICIAL) -> None:
         self.nombre_nivel = nombre_nivel
+        self.nombre_inicial = nombre_nivel
         self.bloques = cargar_bloques()
         nivel = cargar_nivel(nombre_nivel)
         self.capas = nivel["capas"]
@@ -376,12 +409,36 @@ class Juego:
         ]
         self.indice_frame_salto = 0
         self.tiempo_frame_salto = 0.0
+        self.frames_agachado, self.duraciones_agachado, self.offset_agachado = (
+            self._preparar_frames_agachado()
+        )
+        self.frames_agachado_espejo = [
+            pygame.transform.flip(frame, True, False) for frame in self.frames_agachado
+        ]
         self.en_aire = False
         self.caminando = False
         self.tiempo_detenido = 0.0
+        self.tiempo_restante = TIEMPO_INICIAL
+        self.juego_terminado = False
+        self.nivel_completado = False
+        self.puntuacion = 0
         self.mascara_jugador, self.offset_colision_jugador = self._construir_mascara_jugador()
-        self.ancho_jugador, self.alto_jugador = self.mascara_jugador.get_size()
-        self._preparar_estado_nivel()
+        self.mascara_erguido = self.mascara_jugador
+        self.offset_colision_erguido = self.offset_colision_jugador
+        self.ancho_erguido, self.alto_erguido = self.mascara_jugador.get_size()
+        self.agachado = False
+        self.mascara_agachado: pygame.Mask | None = None
+        self.offset_colision_agachado = (0, 0)
+        self.ancho_agachado = self.ancho_erguido
+        self.alto_agachado = self.alto_erguido
+        if self.frames_agachado:
+            self.mascara_agachado, self.offset_colision_agachado = (
+                self._construir_mascara_agachado()
+            )
+            self.ancho_agachado, self.alto_agachado = self.mascara_agachado.get_size()
+        self.ancho_jugador, self.alto_jugador = self.ancho_erguido, self.alto_erguido
+        self.estados_pantalla = self._cargar_estados_pantalla(nombre_nivel)
+        self._aplicar_estado_pantalla(self.estados_pantalla[nombre_nivel])
         self.superficie_juego = pygame.Surface((ANCHO, ALTO)).convert()
         self.superficie_escalada: pygame.Surface | None = None
         self.reloj = pygame.time.Clock()
@@ -392,12 +449,28 @@ class Juego:
         self.ayuda_visible = False
         self.cache_fuentes: dict[tuple[int, bool], pygame.font.Font] = {}
 
-    def _preparar_estado_nivel(self) -> None:
-        self.pelotas = []
-        self.bloques_moviles = []
-        self.recogibles = []
+    def _extraer_jugador(self, capas: dict[str, list[list[int]]]) -> tuple[int, int] | None:
+        for capa in ("main", "foreground", "background"):
+            matriz = capas[capa]
+            for fila in range(FILAS):
+                for col in range(COLS):
+                    valor = matriz[fila][col]
+                    if valor == VACIO:
+                        continue
+                    clave = CLAVES_BLOQUE[valor]
+                    if str(self.bloques[clave]["letra"]).upper() == "K":
+                        matriz[fila][col] = VACIO
+                        return col * TAM_BLOQUE, fila * TAM_BLOQUE
+        return None
+
+    def _extraer_objetos(
+        self, capas: dict[str, list[list[int]]]
+    ) -> tuple[list[Recogible], list[Pelota], list[BloqueMovil]]:
+        recogibles = []
+        pelotas = []
+        bloques_moviles = []
         for capa in CAPAS_NIVEL:
-            matriz = self.capas[capa]
+            matriz = capas[capa]
             for fila in range(FILAS):
                 for col in range(COLS):
                     valor = matriz[fila][col]
@@ -405,12 +478,13 @@ class Juego:
                         continue
                     clave = CLAVES_BLOQUE[valor]
                     if clave == CLAVE_BIPLANO:
-                        self.bloques_moviles.append(
+                        bloques_moviles.append(
                             BloqueMovil(
                                 clave=CLAVE_BIPLANO,
                                 capa=capa,
                                 x=float(col * TAM_BLOQUE),
                                 y=fila * TAM_BLOQUE,
+                                x_inicial=float(col * TAM_BLOQUE),
                             )
                         )
                         matriz[fila][col] = VACIO
@@ -422,7 +496,7 @@ class Juego:
                         else:
                             offset = (0, 0)
                             mascara = pygame.Mask((TAM_BLOQUE, TAM_BLOQUE), fill=True)
-                        self.recogibles.append(
+                        recogibles.append(
                             Recogible(
                                 clave=clave,
                                 capa=capa,
@@ -435,18 +509,73 @@ class Juego:
                         )
                         matriz[fila][col] = VACIO
                     elif valor == VALOR_PELOTA:
-                        self.pelotas.append(
+                        pelotas.append(
                             Pelota(
                                 x=float(col * TAM_BLOQUE),
                                 y=float(fila * TAM_BLOQUE),
                                 vy=0.0,
                                 vx=VELOCIDAD_LATERAL_PELOTA,
+                                x_inicial=float(col * TAM_BLOQUE),
+                                y_inicial=float(fila * TAM_BLOQUE),
                             )
                         )
                         matriz[fila][col] = VACIO
-        self.mascara_colision = self._construir_mascara_colision()
+        return recogibles, pelotas, bloques_moviles
+
+    def _crear_estado_pantalla(self, nombre: str) -> EstadoPantalla:
+        nivel = cargar_nivel(nombre)
+        capas = nivel["capas"]
+        inicio_k = self._extraer_jugador(capas)
+        recogibles, pelotas, bloques_moviles = self._extraer_objetos(capas)
+        estado = EstadoPantalla(
+            nombre=nombre,
+            capas=capas,
+            conexiones=nivel["conexiones"],
+            color_fondo=nivel["fondo"],
+            recogibles=recogibles,
+            pelotas=pelotas,
+            bloques_moviles=bloques_moviles,
+            mascara_colision=self._construir_mascara_colision(capas),
+            mascara_finish=self._construir_mascara_finish(capas),
+            fondo=pygame.Surface((ANCHO, ALTO)).convert(),
+            capa_main=pygame.Surface((ANCHO, ALTO), pygame.SRCALPHA).convert_alpha(),
+            frente=pygame.Surface((ANCHO, ALTO), pygame.SRCALPHA).convert_alpha(),
+            inicio_k=inicio_k,
+        )
+        self._renderizar_capas_estaticas(estado)
+        return estado
+
+    def _cargar_estados_pantalla(self, nombre_inicial: str) -> dict[str, EstadoPantalla]:
+        nombres = listar_niveles()
+        if nombre_inicial not in nombres:
+            nombres.insert(0, nombre_inicial)
+        return {nombre: self._crear_estado_pantalla(nombre) for nombre in nombres}
+
+    def _reiniciar_dinamicos(self) -> None:
+        for pelota in self.pelotas:
+            pelota.x = pelota.x_inicial
+            pelota.y = pelota.y_inicial
+            pelota.vy = 0.0
+            pelota.vx = VELOCIDAD_LATERAL_PELOTA
+        for movil in self.bloques_moviles:
+            movil.x = movil.x_inicial
+
+    def _aplicar_estado_pantalla(self, estado: EstadoPantalla) -> None:
+        self.estado_actual = estado
+        self.nombre_nivel = estado.nombre
+        self.capas = estado.capas
+        self.conexiones = estado.conexiones
+        self.color_fondo = estado.color_fondo
+        self.recogibles = estado.recogibles
+        self.pelotas = estado.pelotas
+        self.bloques_moviles = estado.bloques_moviles
+        self._reiniciar_dinamicos()
+        self.mascara_colision = estado.mascara_colision
+        self.mascara_finish = estado.mascara_finish
+        self.fondo = estado.fondo
+        self.capa_main = estado.capa_main
+        self.frente = estado.frente
         self._actualizar_mascara_moviles()
-        self.fondo = self._renderizar_fondo()
         pygame.display.set_caption(f"Keystone Kappers - {self.nombre_nivel}")
 
     def _buscar_jugador(self) -> None:
@@ -510,16 +639,11 @@ class Juego:
         velocidad_y = self.velocidad_y
         pantalla_completa = self.pantalla_completa
         tamano_ventana = self.tamano_ventana
-        clave_jugador = self.clave_jugador
-
-        nivel = cargar_nivel(nombre)
-        self.nombre_nivel = nombre
-        self.capas = nivel["capas"]
-        self.conexiones = nivel["conexiones"]
-        self.color_fondo = nivel["fondo"]
-        self._buscar_jugador()
-        self.clave_jugador = clave_jugador
-        self._preparar_estado_nivel()
+        estado = self.estados_pantalla.get(nombre)
+        if estado is None:
+            estado = self._crear_estado_pantalla(nombre)
+            self.estados_pantalla[nombre] = estado
+        self._aplicar_estado_pantalla(estado)
 
         if lado in ("izquierda", "derecha"):
             self.y = max(0, min(y_anterior, ALTO - self.alto_jugador))
@@ -621,6 +745,26 @@ class Juego:
                 animaciones[clave] = (preparadas, duraciones, offset)
         return animaciones
 
+    def _preparar_frames_agachado(
+        self,
+    ) -> tuple[list[pygame.Surface], list[float], tuple[int, int]]:
+        frames, duraciones = _cargar_frames_gif(SPRITE_AGACHADO)
+        if not frames:
+            return [], [], (0, 0)
+        tamano = (TAM_BLOQUE, TAM_BLOQUE * 2)
+        preparadas = []
+        for frame in frames:
+            preparadas.append(pygame.transform.smoothscale(frame, tamano))
+        return preparadas, duraciones, (0, -TAM_BLOQUE)
+
+    def _construir_mascara_agachado(self) -> tuple[pygame.Mask, tuple[int, int]]:
+        superficie = pygame.Surface((TAM_BLOQUE, TAM_BLOQUE), pygame.SRCALPHA)
+        superficie.fill((0, 0, 0, 0))
+        for frames in (self.frames_agachado, self.frames_agachado_espejo):
+            for frame in frames:
+                superficie.blit(frame, self.offset_agachado)
+        return pygame.mask.from_surface(superficie, threshold=0), (0, 0)
+
     def _actualizar_mascara_moviles(self) -> None:
         self.mascaras_moviles = []
         for movil in self.bloques_moviles:
@@ -676,10 +820,12 @@ class Juego:
         offset_x, offset_y = self.offset_colision_jugador
         origen_x = self.x + offset_x
         origen_y = self.y + offset_y
+        if self.mascara_finish.overlap(self.mascara_jugador, (origen_x, origen_y)) is not None:
+            self._terminar_nivel()
+            return
         restantes = []
-        recogido = False
+        recogidos = 0
         peligro = False
-        cambio = False
         for recogible in self.recogibles:
             x = int(round(recogible.x)) + recogible.offset[0]
             y = int(round(recogible.y)) + recogible.offset[1]
@@ -690,14 +836,13 @@ class Juego:
                 )
                 is not None
             ):
-                cambio = True
                 if recogible.clave == CLAVE_RADIO:
                     peligro = True
                 else:
-                    recogido = True
+                    recogidos += 1
             else:
                 restantes.append(recogible)
-        self.recogibles = restantes
+        self.recogibles[:] = restantes
 
         pelotas_restantes = []
         offset_pelota_x, offset_pelota_y = self.offset_colision_pelota
@@ -711,11 +856,10 @@ class Juego:
                 )
                 is not None
             ):
-                cambio = True
                 peligro = True
             else:
                 pelotas_restantes.append(pelota)
-        self.pelotas = pelotas_restantes
+        self.pelotas[:] = pelotas_restantes
 
         moviles_eliminados = set()
         for movil, mascara, movil_x, movil_y in self.mascaras_moviles:
@@ -726,22 +870,29 @@ class Juego:
                 )
                 is not None
             ):
-                cambio = True
                 peligro = True
                 moviles_eliminados.add(id(movil))
         if moviles_eliminados:
-            self.bloques_moviles = [
+            self.bloques_moviles[:] = [
                 movil for movil in self.bloques_moviles if id(movil) not in moviles_eliminados
             ]
             self._actualizar_mascara_moviles()
 
-        if recogido:
+        if recogidos:
+            self.puntuacion += recogidos * PUNTOS_RECOGIBLE
             self._reproducir_sonido("take")
         if peligro:
             self._reproducir_sonido("loose")
             self.tiempo_detenido = TIEMPO_DETENIDO
-        if cambio:
-            self._renderizar_fondo()
+
+    def _terminar_nivel(self) -> None:
+        if self.juego_terminado:
+            return
+        segundos = max(0, int(math.ceil(self.tiempo_restante)))
+        self.puntuacion += segundos * PUNTOS_POR_SEGUNDO
+        self.juego_terminado = True
+        self.nivel_completado = True
+        self.teclas.clear()
 
     def _construir_mascara_jugador(self) -> tuple[pygame.Mask, tuple[int, int]]:
         mascaras = []
@@ -773,11 +924,11 @@ class Juego:
             )
         return pygame.Mask((TAM_BLOQUE, TAM_BLOQUE), fill=True), (0, 0)
 
-    def _construir_mascara_colision(self) -> pygame.Mask:
+    def _construir_mascara_colision(self, capas: dict[str, list[list[int]]]) -> pygame.Mask:
         superficie = pygame.Surface((ANCHO, ALTO), pygame.SRCALPHA)
         superficie.fill((0, 0, 0, 0))
         for capa in CAPAS_NIVEL:
-            matriz = self.capas[capa]
+            matriz = capas[capa]
             for fila in range(FILAS):
                 for col in range(COLS):
                     valor = matriz[fila][col]
@@ -785,10 +936,29 @@ class Juego:
                         continue
                     clave = CLAVES_BLOQUE[valor]
                     bloque = self.bloques[clave]
-                    if not bloque["colisionable"]:
+                    if clave == CLAVE_FINISH or not bloque["colisionable"]:
                         continue
                     rect = pygame.Rect(col * TAM_BLOQUE, fila * TAM_BLOQUE, TAM_BLOQUE, TAM_BLOQUE)
                     preparada = self.superficies_bloques.get(clave)
+                    if preparada is not None:
+                        imagen, offset = preparada
+                        superficie.blit(imagen, (rect.x + offset[0], rect.y + offset[1]))
+                    else:
+                        superficie.fill((255, 255, 255, 255), rect)
+        return pygame.mask.from_surface(superficie, threshold=0)
+
+    def _construir_mascara_finish(self, capas: dict[str, list[list[int]]]) -> pygame.Mask:
+        superficie = pygame.Surface((ANCHO, ALTO), pygame.SRCALPHA)
+        superficie.fill((0, 0, 0, 0))
+        for capa in CAPAS_NIVEL:
+            matriz = capas[capa]
+            for fila in range(FILAS):
+                for col in range(COLS):
+                    valor = matriz[fila][col]
+                    if valor == VACIO or CLAVES_BLOQUE[valor] != CLAVE_FINISH:
+                        continue
+                    rect = pygame.Rect(col * TAM_BLOQUE, fila * TAM_BLOQUE, TAM_BLOQUE, TAM_BLOQUE)
+                    preparada = self._superficie_bloque(CLAVE_FINISH)
                     if preparada is not None:
                         imagen, offset = preparada
                         superficie.blit(imagen, (rect.x + offset[0], rect.y + offset[1]))
@@ -803,9 +973,8 @@ class Juego:
             return frames[self.indices_animacion[clave]], offset
         return self.superficies_bloques.get(clave)
 
-    def _dibujar_capa(self, superficie: pygame.Surface, capa: str) -> None:
+    def _dibujar_capa_estatica(self, superficie: pygame.Surface, matriz: list[list[int]]) -> None:
         imagenes = []
-        matriz = self.capas[capa]
         for fila in range(FILAS):
             for col in range(COLS):
                 valor = matriz[fila][col]
@@ -822,6 +991,8 @@ class Juego:
                 pygame.draw.rect(superficie, bloque["color"], rect)
         for imagen, x, y in imagenes:
             superficie.blit(imagen, (x, y))
+
+    def _dibujar_dinamicos(self, superficie: pygame.Surface, capa: str) -> None:
         for movil in self.bloques_moviles:
             if movil.capa != capa:
                 continue
@@ -847,16 +1018,13 @@ class Juego:
                     pygame.Rect(x, y, TAM_BLOQUE, TAM_BLOQUE),
                 )
 
-    def _renderizar_fondo(self) -> pygame.Surface:
-        if not hasattr(self, "fondo"):
-            self.fondo = pygame.Surface((ANCHO, ALTO)).convert()
-            self.frente = pygame.Surface((ANCHO, ALTO), pygame.SRCALPHA).convert_alpha()
-        self.fondo.fill(self.color_fondo)
-        self._dibujar_capa(self.fondo, "background")
-        self._dibujar_capa(self.fondo, "main")
-        self.frente.fill((0, 0, 0, 0))
-        self._dibujar_capa(self.frente, "foreground")
-        return self.fondo
+    def _renderizar_capas_estaticas(self, estado: EstadoPantalla) -> None:
+        estado.fondo.fill(estado.color_fondo)
+        self._dibujar_capa_estatica(estado.fondo, estado.capas["background"])
+        estado.capa_main.fill((0, 0, 0, 0))
+        self._dibujar_capa_estatica(estado.capa_main, estado.capas["main"])
+        estado.frente.fill((0, 0, 0, 0))
+        self._dibujar_capa_estatica(estado.frente, estado.capas["foreground"])
 
     def _colision(self, x: int, y: int) -> bool:
         if x < 0 and not self._puede_salir("izquierda"):
@@ -938,8 +1106,40 @@ class Juego:
         if sonido is not None:
             sonido.play()
 
+    def _agacharse(self) -> None:
+        if self.agachado or self.mascara_agachado is None:
+            return
+        self.y += self.alto_erguido - self.alto_agachado
+        self.mascara_jugador = self.mascara_agachado
+        self.offset_colision_jugador = self.offset_colision_agachado
+        self.ancho_jugador = self.ancho_agachado
+        self.alto_jugador = self.alto_agachado
+        self.agachado = True
+
+    def _levantarse(self) -> bool:
+        if not self.agachado:
+            return False
+        nuevo_y = self.y - (self.alto_erguido - self.alto_agachado)
+        mascara_agachado = self.mascara_jugador
+        offset_agachado = self.offset_colision_jugador
+        ancho_agachado = self.ancho_jugador
+        alto_agachado = self.alto_jugador
+        self.mascara_jugador = self.mascara_erguido
+        self.offset_colision_jugador = self.offset_colision_erguido
+        self.ancho_jugador = self.ancho_erguido
+        self.alto_jugador = self.alto_erguido
+        if self._colision(self.x, nuevo_y):
+            self.mascara_jugador = mascara_agachado
+            self.offset_colision_jugador = offset_agachado
+            self.ancho_jugador = ancho_agachado
+            self.alto_jugador = alto_agachado
+            return False
+        self.y = nuevo_y
+        self.agachado = False
+        return True
+
     def _iniciar_salto(self) -> None:
-        if self.tiempo_detenido > 0:
+        if self.tiempo_detenido > 0 or self.agachado:
             return
         if self.velocidad_y < 0 or not self._colision(self.x, self.y + 1):
             return
@@ -970,6 +1170,14 @@ class Juego:
                 pelota.y = nuevo_y
 
     def _actualizar(self, dt: float) -> None:
+        if self.juego_terminado:
+            return
+        self.tiempo_restante = max(0.0, self.tiempo_restante - dt)
+        if self.tiempo_restante <= 0.0:
+            self.juego_terminado = True
+            self.teclas.clear()
+            return
+
         self._actualizar_animaciones(dt)
         self._actualizar_bloques_moviles(dt)
         self._actualizar_recogibles(dt)
@@ -1032,9 +1240,16 @@ class Juego:
 
         self._recoger()
 
+        en_suelo_actual = self.velocidad_y >= 0 and self._colision(self.x, self.y + 1)
+        quiere_agacharse = pygame.K_DOWN in self.teclas and en_suelo_actual
+        if quiere_agacharse:
+            self._agacharse()
+        elif self.agachado:
+            self._levantarse()
+
         en_suelo = self.velocidad_y >= 0 and self._colision(self.x, self.y + 1)
         self.en_aire = not en_suelo
-        self.caminando = bool(vx) and en_suelo
+        self.caminando = bool(vx) and en_suelo and not self.agachado
         if self.en_aire:
             self.indice_frame_salto, self.tiempo_frame_salto = self._avanzar_frames(
                 self.frames_salto,
@@ -1128,7 +1343,7 @@ class Juego:
         tamano_ventana = self.tamano_ventana
         if pygame.mixer.get_init():
             pygame.mixer.stop()
-        self.__init__(self.nombre_nivel)
+        self.__init__(self.nombre_inicial)
         self.pantalla_completa = pantalla_completa
         self.tamano_ventana = tamano_ventana
 
@@ -1145,6 +1360,13 @@ class Juego:
             pygame.draw.rect(superficie, bloque["color"], rect)
 
     def _dibujar_jugador(self, superficie: pygame.Surface) -> None:
+        if self.agachado and self.frames_agachado:
+            frames = (
+                self.frames_agachado_espejo if self.invertido_horizontal else self.frames_agachado
+            )
+            offset_x, offset_y = self.offset_agachado
+            superficie.blit(frames[0], (self.x + offset_x, self.y + offset_y))
+            return
         if self.en_aire and self.frames_salto:
             frames = self.frames_salto_espejo if self.invertido_horizontal else self.frames_salto
             superficie.blit(frames[self.indice_frame_salto], (self.x, self.y))
@@ -1213,10 +1435,10 @@ class Juego:
         lineas = [
             "← / →     Mover a K",
             "Espacio   Saltar",
-            "↓         Caída rápida",
+            "↓         Agacharse / caída rápida",
             "F1 / H    Mostrar / cerrar ayuda",
             "F11       Pantalla completa",
-            "F2        Reiniciar nivel",
+            "F2        Reiniciar partida",
             "Esc       Cerrar ayuda / salir",
         ]
         y = panel.y + int(alto_panel * 0.22)
@@ -1233,13 +1455,33 @@ class Juego:
             pie.get_rect(center=(panel.centerx, panel.bottom - int(alto_panel * 0.07))),
         )
 
+    def _dibujar_hud_valor(
+        self, superficie: pygame.Surface, texto: str, color: tuple[int, int, int], derecha: bool
+    ) -> None:
+        fuente = self._fuente_ayuda(20, True)
+        render = fuente.render(texto, True, color)
+        x = ANCHO - render.get_width() - 4 if derecha else 4
+        y = (ALTO_FRANJA_HUD - render.get_height()) // 2
+        superficie.blit(render, (x, y))
+
+    def _dibujar_puntuacion(self, superficie: pygame.Surface) -> None:
+        self._dibujar_hud_valor(superficie, str(self.puntuacion), (255, 255, 255), True)
+
+    def _dibujar_cronometro(self, superficie: pygame.Surface) -> None:
+        segundos = max(0, int(math.ceil(self.tiempo_restante)))
+        self._dibujar_hud_valor(superficie, str(segundos), (0, 0, 0), False)
+
     def _dibujar(self) -> None:
-        if self.animaciones_bloques or self.bloques_moviles or self.recogibles:
-            self._renderizar_fondo()
         self.superficie_juego.blit(self.fondo, (0, 0))
+        self._dibujar_dinamicos(self.superficie_juego, "background")
+        self.superficie_juego.blit(self.capa_main, (0, 0))
+        self._dibujar_dinamicos(self.superficie_juego, "main")
         self._dibujar_pelotas(self.superficie_juego)
         self._dibujar_jugador(self.superficie_juego)
         self.superficie_juego.blit(self.frente, (0, 0))
+        self._dibujar_dinamicos(self.superficie_juego, "foreground")
+        self._dibujar_cronometro(self.superficie_juego)
+        self._dibujar_puntuacion(self.superficie_juego)
 
         pantalla = pygame.display.get_surface()
         if pantalla is None:

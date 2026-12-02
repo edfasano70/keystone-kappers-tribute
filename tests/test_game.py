@@ -291,6 +291,7 @@ def test_recogibles_caen_y_se_recogen(pygame_display, monkeypatch, tmp_path):
     monkeypatch.setattr(juego, "SONIDOS_DIR", tmp_path / "sounds")
 
     partida = juego.Juego("test")
+    assert partida.puntuacion == 0
     assert len(partida.recogibles) == 2
     assert partida.capas["main"][0][2] == VACIO
     assert partida.capas["main"][0][3] == VACIO
@@ -308,6 +309,16 @@ def test_recogibles_caen_y_se_recogen(pygame_display, monkeypatch, tmp_path):
 
     assert len(partida.recogibles) == 1
     assert sonidos == ["take"]
+    assert partida.puntuacion == juego.PUNTOS_RECOGIBLE
+
+    recogible = partida.recogibles[0]
+    partida.x = int(round(recogible.x))
+    partida.y = int(round(recogible.y))
+    partida._recoger()
+
+    assert partida.recogibles == []
+    assert sonidos == ["take", "take"]
+    assert partida.puntuacion == juego.PUNTOS_RECOGIBLE * 2
 
 
 def test_radio_suena_loose_y_detiene_k(pygame_display, monkeypatch, tmp_path):
@@ -358,6 +369,7 @@ def test_radio_suena_loose_y_detiene_k(pygame_display, monkeypatch, tmp_path):
     assert partida.recogibles == []
     assert sonidos == ["loose"]
     assert partida.tiempo_detenido == juego.TIEMPO_DETENIDO
+    assert partida.puntuacion == 0
 
     x, y = partida.x, partida.y
     partida._actualizar(1.0)
@@ -417,3 +429,306 @@ def test_pelota_desaparece_y_aturde(pygame_display, monkeypatch, tmp_path):
     assert partida.pelotas == []
     assert sonidos == ["loose"]
     assert partida.tiempo_detenido == juego.TIEMPO_DETENIDO
+
+
+def test_k_se_agacha_y_se_levanta(pygame_display, monkeypatch, tmp_path):
+    k_gif = _crear_gif(tmp_path / "k.gif", tamano=(32, 64))
+    k_down = _crear_gif(tmp_path / "k_down.gif", tamano=(16, 32), frames=1)
+    floor = _crear_gif(tmp_path / "floor.gif", tamano=(32, 32), frames=1)
+    bloques = {
+        "0": {
+            "letra": "P",
+            "color": [0, 0, 0],
+            "imagen": str(floor),
+            "redimensionar": False,
+            "colisionable": True,
+        },
+        "1": {
+            "letra": "K",
+            "color": [255, 0, 0],
+            "imagen": str(k_gif),
+            "redimensionar": False,
+            "colisionable": True,
+        },
+    }
+    bloques_file = tmp_path / "bloques.json"
+    bloques_file.write_text(json.dumps(bloques), encoding="utf-8")
+
+    matriz = [[VACIO for _ in range(COLS)] for _ in range(FILAS)]
+    matriz[0][0] = 1
+    matriz[2] = [0] * COLS
+    niveles = tmp_path / "niveles"
+    niveles.mkdir()
+    _escribir_nivel(niveles / "test.json", matriz)
+
+    monkeypatch.setattr(juego, "BLOQUES_FILE", bloques_file)
+    monkeypatch.setattr(juego, "NIVELES_DIR", niveles)
+    monkeypatch.setattr(juego, "SPRITE_REPOSO", k_gif)
+    monkeypatch.setattr(juego, "SPRITE_CARRERA", k_gif)
+    monkeypatch.setattr(juego, "SPRITE_SALTO", k_gif)
+    monkeypatch.setattr(juego, "SPRITE_AGACHADO", k_down)
+    monkeypatch.setattr(juego, "SONIDOS_DIR", tmp_path / "sounds")
+
+    partida = juego.Juego("test")
+    assert partida.agachado is False
+    assert partida.alto_jugador == 64
+    assert partida.frames_agachado[0].get_size() == (32, 64)
+
+    partida.teclas.add(pygame.K_DOWN)
+    partida._actualizar(1 / 60)
+    assert partida.agachado is True
+    assert partida.alto_jugador == 32
+    assert partida.mascara_jugador.get_size() == (32, 32)
+    assert partida.y == 32
+
+    partida.teclas.discard(pygame.K_DOWN)
+    partida._actualizar(1 / 60)
+    assert partida.agachado is False
+    assert partida.alto_jugador == 64
+    assert partida.mascara_jugador.get_size() == (32, 64)
+    assert partida.y == 0
+
+
+def test_cronometro_regresivo_detiene_juego(pygame_display, monkeypatch, tmp_path):
+    k_gif = _crear_gif(tmp_path / "k.gif", tamano=(32, 64))
+    bloques = {
+        "1": {
+            "letra": "K",
+            "color": [255, 0, 0],
+            "imagen": str(k_gif),
+            "redimensionar": False,
+            "colisionable": True,
+        }
+    }
+    bloques_file = tmp_path / "bloques.json"
+    bloques_file.write_text(json.dumps(bloques), encoding="utf-8")
+
+    matriz = [[VACIO for _ in range(COLS)] for _ in range(FILAS)]
+    matriz[0][0] = 1
+    niveles = tmp_path / "niveles"
+    niveles.mkdir()
+    _escribir_nivel(niveles / "test.json", matriz)
+
+    monkeypatch.setattr(juego, "BLOQUES_FILE", bloques_file)
+    monkeypatch.setattr(juego, "NIVELES_DIR", niveles)
+    monkeypatch.setattr(juego, "SPRITE_REPOSO", k_gif)
+    monkeypatch.setattr(juego, "SPRITE_CARRERA", k_gif)
+    monkeypatch.setattr(juego, "SPRITE_SALTO", k_gif)
+    monkeypatch.setattr(juego, "SPRITE_AGACHADO", k_gif)
+    monkeypatch.setattr(juego, "SONIDOS_DIR", tmp_path / "sounds")
+
+    partida = juego.Juego("test")
+    assert partida.tiempo_restante == juego.TIEMPO_INICIAL
+    hud = pygame.Surface((juego.ANCHO, juego.ALTO), pygame.SRCALPHA)
+    partida._dibujar_cronometro(hud)
+    partida._dibujar_puntuacion(hud)
+    assert hud.get_bounding_rect().bottom <= juego.ALTO_FRANJA_HUD
+
+    partida._actualizar(1.0)
+    assert partida.tiempo_restante == 59.0
+
+    partida.tiempo_restante = 0.01
+    partida._actualizar(0.02)
+    assert partida.juego_terminado is True
+    assert partida.tiempo_restante == 0.0
+
+    x, y = partida.x, partida.y
+    partida._actualizar(1.0)
+    assert (partida.x, partida.y) == (x, y)
+
+
+def test_finish_termina_nivel_y_suma_tiempo(pygame_display, monkeypatch, tmp_path):
+    k_gif = _crear_gif(tmp_path / "k.gif", tamano=(32, 64))
+    finish = _crear_gif(tmp_path / "finish.gif", tamano=(32, 32), frames=1)
+    bloques = {
+        "1": {
+            "letra": "K",
+            "color": [255, 0, 0],
+            "imagen": str(k_gif),
+            "redimensionar": False,
+            "colisionable": True,
+        },
+        "E": {
+            "letra": "F",
+            "color": [255, 0, 0],
+            "imagen": str(finish),
+            "redimensionar": False,
+            "colisionable": True,
+        },
+    }
+    bloques_file = tmp_path / "bloques.json"
+    bloques_file.write_text(json.dumps(bloques), encoding="utf-8")
+
+    matriz = [[VACIO for _ in range(COLS)] for _ in range(FILAS)]
+    matriz[0][0] = 1
+    matriz[0][1] = 14
+    niveles = tmp_path / "niveles"
+    niveles.mkdir()
+    _escribir_nivel(niveles / "test.json", matriz)
+
+    monkeypatch.setattr(juego, "BLOQUES_FILE", bloques_file)
+    monkeypatch.setattr(juego, "NIVELES_DIR", niveles)
+    monkeypatch.setattr(juego, "SPRITE_REPOSO", k_gif)
+    monkeypatch.setattr(juego, "SPRITE_CARRERA", k_gif)
+    monkeypatch.setattr(juego, "SPRITE_SALTO", k_gif)
+    monkeypatch.setattr(juego, "SPRITE_AGACHADO", k_gif)
+    monkeypatch.setattr(juego, "SONIDOS_DIR", tmp_path / "sounds")
+
+    partida = juego.Juego("test")
+    partida.tiempo_restante = 10.2
+    partida.puntuacion = 0
+    partida.x = 32
+    partida.y = 0
+
+    partida._recoger()
+
+    assert partida.juego_terminado is True
+    assert partida.nivel_completado is True
+    assert partida.puntuacion == 11 * juego.PUNTOS_POR_SEGUNDO
+
+
+def test_estado_de_pantalla_persiste_al_volver(pygame_display, monkeypatch, tmp_path):
+    k_gif = _crear_gif(tmp_path / "k.gif", tamano=(32, 64))
+    suitcase = _crear_gif(tmp_path / "suitcase.gif", tamano=(32, 32), frames=1)
+    bloques = {
+        "1": {
+            "letra": "K",
+            "color": [255, 0, 0],
+            "imagen": str(k_gif),
+            "redimensionar": False,
+            "colisionable": True,
+        },
+        "9": {
+            "letra": "s",
+            "color": [0, 0, 255],
+            "imagen": str(suitcase),
+            "redimensionar": False,
+            "colisionable": True,
+        },
+    }
+    bloques_file = tmp_path / "bloques.json"
+    bloques_file.write_text(json.dumps(bloques), encoding="utf-8")
+
+    origen = [[VACIO for _ in range(COLS)] for _ in range(FILAS)]
+    origen[0][0] = 1
+    origen[0][1] = 9
+    destino = [[VACIO for _ in range(COLS)] for _ in range(FILAS)]
+    niveles = tmp_path / "niveles"
+    niveles.mkdir()
+    _escribir_nivel(
+        niveles / "origen.json",
+        origen,
+        nombre="origen",
+        conexiones={"derecha": "destino"},
+    )
+    _escribir_nivel(
+        niveles / "destino.json",
+        destino,
+        nombre="destino",
+        conexiones={"izquierda": "origen"},
+    )
+
+    monkeypatch.setattr(juego, "BLOQUES_FILE", bloques_file)
+    monkeypatch.setattr(juego, "NIVELES_DIR", niveles)
+    monkeypatch.setattr(juego, "SPRITE_REPOSO", k_gif)
+    monkeypatch.setattr(juego, "SPRITE_CARRERA", k_gif)
+    monkeypatch.setattr(juego, "SPRITE_SALTO", k_gif)
+    monkeypatch.setattr(juego, "SPRITE_AGACHADO", k_gif)
+    monkeypatch.setattr(juego, "SONIDOS_DIR", tmp_path / "sounds")
+
+    partida = juego.Juego("origen")
+    assert set(partida.estados_pantalla) == {"origen", "destino"}
+    recogible = partida.recogibles[0]
+    partida.x = int(round(recogible.x))
+    partida.y = int(round(recogible.y))
+    partida._recoger()
+    assert partida.recogibles == []
+    assert partida.puntuacion == juego.PUNTOS_RECOGIBLE
+
+    partida.x = juego.ANCHO
+    assert partida._intentar_cambio_pantalla() is True
+    assert partida.nombre_nivel == "destino"
+
+    partida.x = -partida.ancho_jugador
+    assert partida._intentar_cambio_pantalla() is True
+    assert partida.nombre_nivel == "origen"
+    assert partida.recogibles == []
+    assert partida.puntuacion == juego.PUNTOS_RECOGIBLE
+
+
+def test_objetos_dinamicos_reinician_al_entrar(pygame_display, monkeypatch, tmp_path):
+    k_gif = _crear_gif(tmp_path / "k.gif", tamano=(32, 64))
+    ball = _crear_gif(tmp_path / "ball.gif", tamano=(32, 32), frames=1)
+    biplane = _crear_gif(tmp_path / "biplane.gif", tamano=(32, 32))
+    bloques = {
+        "1": {
+            "letra": "K",
+            "color": [255, 0, 0],
+            "imagen": str(k_gif),
+            "redimensionar": False,
+            "colisionable": True,
+        },
+        "2": {
+            "letra": "P",
+            "color": [255, 0, 0],
+            "imagen": str(ball),
+            "redimensionar": False,
+            "colisionable": True,
+        },
+        "8": {
+            "letra": "B",
+            "color": [0, 255, 0],
+            "imagen": str(biplane),
+            "redimensionar": False,
+            "colisionable": True,
+        },
+    }
+    bloques_file = tmp_path / "bloques.json"
+    bloques_file.write_text(json.dumps(bloques), encoding="utf-8")
+
+    origen = [[VACIO for _ in range(COLS)] for _ in range(FILAS)]
+    origen[0][0] = 1
+    origen[0][2] = 2
+    origen[1][2] = 8
+    destino = [[VACIO for _ in range(COLS)] for _ in range(FILAS)]
+    niveles = tmp_path / "niveles"
+    niveles.mkdir()
+    _escribir_nivel(
+        niveles / "origen.json",
+        origen,
+        nombre="origen",
+        conexiones={"derecha": "destino"},
+    )
+    _escribir_nivel(
+        niveles / "destino.json",
+        destino,
+        nombre="destino",
+        conexiones={"izquierda": "origen"},
+    )
+
+    monkeypatch.setattr(juego, "BLOQUES_FILE", bloques_file)
+    monkeypatch.setattr(juego, "NIVELES_DIR", niveles)
+    monkeypatch.setattr(juego, "SPRITE_REPOSO", k_gif)
+    monkeypatch.setattr(juego, "SPRITE_CARRERA", k_gif)
+    monkeypatch.setattr(juego, "SPRITE_SALTO", k_gif)
+    monkeypatch.setattr(juego, "SPRITE_AGACHADO", k_gif)
+    monkeypatch.setattr(juego, "SONIDOS_DIR", tmp_path / "sounds")
+
+    partida = juego.Juego("origen")
+    pelota = partida.pelotas[0]
+    movil = partida.bloques_moviles[0]
+    pelota_inicial = (pelota.x, pelota.y)
+    movil_inicial = movil.x
+
+    partida._actualizar_pelotas(0.5)
+    partida._actualizar_bloques_moviles(0.5)
+    assert (pelota.x, pelota.y) != pelota_inicial
+    assert movil.x != movil_inicial
+
+    partida.x = juego.ANCHO
+    assert partida._intentar_cambio_pantalla() is True
+    partida.x = -partida.ancho_jugador
+    assert partida._intentar_cambio_pantalla() is True
+
+    assert (partida.pelotas[0].x, partida.pelotas[0].y) == pelota_inicial
+    assert partida.bloques_moviles[0].x == movil_inicial

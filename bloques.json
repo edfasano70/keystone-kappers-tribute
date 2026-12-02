@@ -47,7 +47,7 @@
     ],
     "tipo": "Decorative",
     "colisionable": false,
-    "imagen": "/home/ed/Desarrollo/games/keystone kappers/assets/sprites/LogoActivision.png",
+    "imagen": "/home/ed/Desarrollo/python/keystone/assets/sprites/logo_activision.gif",
     "descripcion": "Logo Activision",
     "redimensionar": false
   },
@@ -67,8 +67,8 @@
   "5": {
     "letra": "S",
     "color": [
-      0,
-      200,
+      105,
+      125,
       200
     ],
     "tipo": "Decorative",
@@ -80,9 +80,9 @@
   "6": {
     "letra": "B",
     "color": [
-      15,
-      15,
-      20
+      0,
+      0,
+      0
     ],
     "tipo": "Decorative",
     "colisionable": false,
@@ -162,11 +162,11 @@
       150,
       130
     ],
-    "tipo": "Sprite",
+    "tipo": "Decorative",
     "colisionable": false,
-    "imagen": "",
-    "descripcion": "",
-    "redimensionar": false
+    "imagen": "/home/ed/Desarrollo/python/keystone/assets/sprites/column.gif",
+    "descripcion": "columna",
+    "redimensionar": true
   },
   "D": {
     "letra": "D",
@@ -175,24 +175,24 @@
       45,
       120
     ],
-    "tipo": "Sprite",
+    "tipo": "Decorative",
     "colisionable": false,
-    "imagen": "",
-    "descripcion": "",
-    "redimensionar": false
+    "imagen": "/home/ed/Desarrollo/python/keystone/assets/sprites/block_blue.gif",
+    "descripcion": "bloque azul",
+    "redimensionar": true
   },
   "E": {
-    "letra": "E",
+    "letra": "F",
     "color": [
-      250,
-      220,
-      90
+      215,
+      50,
+      65
     ],
     "tipo": "Sprite",
-    "colisionable": false,
-    "imagen": "",
-    "descripcion": "",
-    "redimensionar": false
+    "colisionable": true,
+    "imagen": "/home/ed/Desarrollo/python/keystone/assets/sprites/block_red.gif",
+    "descripcion": "Bloque finish",
+    "redimensionar": true
   },
   "F": {
     "letra": "F",

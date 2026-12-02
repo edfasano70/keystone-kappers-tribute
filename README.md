@@ -73,10 +73,10 @@ La primera pantalla actual es `screen00`:
 
 - `←` / `→`: mover a K horizontalmente.
 - `Espacio`: saltar.
-- `↓`: caída rápida.
+- `↓`: en el suelo, agacharse; en el aire, caída rápida.
 - `F1` / `H`: mostrar u ocultar la ayuda (pausa el juego).
 - `F11`: alternar pantalla completa.
-- `F2`: reiniciar el nivel actual.
+- `F2`: reiniciar la partida desde la primera pantalla.
 - `Esc`: cerrar la ayuda o salir.
 
 La ventana es redimensionable y se puede maximizar. El juego se renderiza a 640×480 y se
@@ -88,6 +88,9 @@ escala manteniendo la proporción 4:3 con letterboxing.
 - Los sprites de K se dibujan a su tamaño nativo (por ejemplo 32x64) cuando
   **Redimensionar imagen a 32x32** está desactivado; la caja y la máscara de colisión se
   ajustan a ese tamaño. Si la casilla está activa, se escalan a 32x32.
+- Con `↓` en el suelo K se agacha usando `k_down.gif`, dibujado a 32x64, y puede
+  desplazarse agachado; su altura de colisión se reduce a 32 px. Al soltar `↓` se levanta
+  si hay espacio.
 - Los bloques con GIF animado, como el biplano, reproducen sus frames en el juego.
   En los bloques estáticos la colisión usa el primer frame; la miniatura y la vista previa
   del editor muestran también el primer frame.
@@ -97,6 +100,16 @@ escala manteniendo la proporción 4:3 con letterboxing.
   sobre el terreno. Si K las toca, desaparecen y suena `take.wav`.
 - El radio (bloque `B`) también cae por gravedad; al tocarlo desaparece, suena `loose.wav`
   y K queda sin control durante 3 segundos, pero sigue cayendo por gravedad.
+- Cronómetro regresivo de 60 segundos en la esquina superior izquierda; al llegar a 0 el
+  juego se detiene y queda congelado. `F2` reinicia la partida y el cronómetro.
+- Puntuación en la esquina superior derecha; cada maleta o bolsa de oro recogida suma
+  50 puntos.
+- El bloque **finish** (`E`) termina el nivel y añade 100 puntos por cada segundo restante.
+- Al iniciar se cargan y pre-renderizan todas las pantallas. Lo recogido o eliminado no
+  reaparece al volver. Las pelotas y los biplanos que siguen en la pantalla reinician su
+  posición y movimiento al entrar en ella. `F2` reconstruye los estados desde los JSON.
+- El cronómetro y la puntuación ocupan como máximo 32 px de alto y quedan dentro de la
+  franja superior de 32 px.
 - Sonidos desde `assets/sounds/`: salto y pasos al caminar, `take.wav` al recoger y
   `loose.wav` al activar el radio.
 - Colisiones por máscara de píxeles visibles (alpha > 0), tanto para K como para los
