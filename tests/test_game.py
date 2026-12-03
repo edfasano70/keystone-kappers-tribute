@@ -15,6 +15,11 @@ COLS = juego.COLS
 FILAS = juego.FILAS
 
 
+@pytest.fixture(autouse=True)
+def _proyecto_aislado(tmp_path, monkeypatch):
+    monkeypatch.setattr(juego, "PROYECTO_FILE", tmp_path / "proyecto.json")
+
+
 @pytest.fixture(scope="module")
 def pygame_display():
     pygame.init()
@@ -67,6 +72,7 @@ def test_jugador_32x64_usa_mascara_nativa(pygame_display, monkeypatch, tmp_path)
     bloques = {
         "1": {
             "letra": "K",
+            "tipo": "Player One",
             "color": [255, 0, 0],
             "imagen": str(gif),
             "redimensionar": False,
@@ -99,15 +105,49 @@ def test_cargar_primera_pantalla_desde_proyecto(pygame_display, monkeypatch, tmp
     niveles = tmp_path / "niveles"
     niveles.mkdir()
     (niveles / "screen00.json").write_text("{}", encoding="utf-8")
+    vacia = [[juego.VACIO for _ in range(COLS)] for _ in range(FILAS)]
+    main_capa = [[juego.VACIO for _ in range(COLS)] for _ in range(FILAS)]
+    main_capa[0][0] = 0
     proyecto = tmp_path / "proyecto.json"
-    proyecto.write_text('{"primera_pantalla": "screen00"}', encoding="utf-8")
+    proyecto.write_text(
+        json.dumps(
+            {
+                "bloques": {
+                    "Kelly": {
+                        "letra": "K",
+                        "tipo": "Player One",
+                        "color": [1, 2, 3],
+                        "imagen": "",
+                        "redimensionar": False,
+                    }
+                },
+                "pantallas": [
+                    {
+                        "nombre": "screen00",
+                        "capas": {
+                            "background": vacia,
+                            "main": main_capa,
+                            "foreground": vacia,
+                        },
+                        "conexiones": {},
+                        "fondo": [0, 0, 0],
+                    }
+                ],
+                "personaje_principal": "Kelly",
+            }
+        ),
+        encoding="utf-8",
+    )
     monkeypatch.setattr(juego, "PROYECTO_FILE", proyecto)
     monkeypatch.setattr(juego, "NIVELES_DIR", niveles)
 
     assert juego.cargar_primera_pantalla() == "screen00"
 
-    proyecto.write_text('{"primera_pantalla": "no_existe"}', encoding="utf-8")
-    assert juego.cargar_primera_pantalla() == juego.NIVEL_INICIAL
+    proyecto.write_text(
+        json.dumps({"bloques": {}, "pantallas": [], "personaje_principal": ""}),
+        encoding="utf-8",
+    )
+    assert juego.cargar_primera_pantalla() == "screen00"
 
 
 def test_cambio_de_pantalla_por_conexion(pygame_display, monkeypatch, tmp_path):
@@ -115,6 +155,7 @@ def test_cambio_de_pantalla_por_conexion(pygame_display, monkeypatch, tmp_path):
     bloques = {
         "1": {
             "letra": "K",
+            "tipo": "Player One",
             "color": [255, 0, 0],
             "imagen": str(gif),
             "redimensionar": False,
@@ -172,6 +213,7 @@ def test_bloque_gif_animado_avanza(pygame_display, monkeypatch, tmp_path):
     bloques = {
         "1": {
             "letra": "K",
+            "tipo": "Player One",
             "color": [255, 0, 0],
             "imagen": str(k_gif),
             "redimensionar": False,
@@ -251,6 +293,7 @@ def test_recogibles_caen_y_se_recogen(pygame_display, monkeypatch, tmp_path):
         },
         "1": {
             "letra": "K",
+            "tipo": "Player One",
             "color": [255, 0, 0],
             "imagen": str(k_gif),
             "redimensionar": False,
@@ -327,6 +370,7 @@ def test_radio_suena_loose_y_detiene_k(pygame_display, monkeypatch, tmp_path):
     bloques = {
         "1": {
             "letra": "K",
+            "tipo": "Player One",
             "color": [255, 0, 0],
             "imagen": str(k_gif),
             "redimensionar": False,
@@ -387,6 +431,7 @@ def test_pelota_desaparece_y_aturde(pygame_display, monkeypatch, tmp_path):
     bloques = {
         "1": {
             "letra": "K",
+            "tipo": "Player One",
             "color": [255, 0, 0],
             "imagen": str(k_gif),
             "redimensionar": False,
@@ -445,6 +490,7 @@ def test_k_se_agacha_y_se_levanta(pygame_display, monkeypatch, tmp_path):
         },
         "1": {
             "letra": "K",
+            "tipo": "Player One",
             "color": [255, 0, 0],
             "imagen": str(k_gif),
             "redimensionar": False,
@@ -494,6 +540,7 @@ def test_cronometro_regresivo_detiene_juego(pygame_display, monkeypatch, tmp_pat
     bloques = {
         "1": {
             "letra": "K",
+            "tipo": "Player One",
             "color": [255, 0, 0],
             "imagen": str(k_gif),
             "redimensionar": False,
@@ -543,6 +590,7 @@ def test_finish_termina_nivel_y_suma_tiempo(pygame_display, monkeypatch, tmp_pat
     bloques = {
         "1": {
             "letra": "K",
+            "tipo": "Player One",
             "color": [255, 0, 0],
             "imagen": str(k_gif),
             "redimensionar": False,
@@ -593,6 +641,7 @@ def test_estado_de_pantalla_persiste_al_volver(pygame_display, monkeypatch, tmp_
     bloques = {
         "1": {
             "letra": "K",
+            "tipo": "Player One",
             "color": [255, 0, 0],
             "imagen": str(k_gif),
             "redimensionar": False,
@@ -663,6 +712,7 @@ def test_objetos_dinamicos_reinician_al_entrar(pygame_display, monkeypatch, tmp_
     bloques = {
         "1": {
             "letra": "K",
+            "tipo": "Player One",
             "color": [255, 0, 0],
             "imagen": str(k_gif),
             "redimensionar": False,

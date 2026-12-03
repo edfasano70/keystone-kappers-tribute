@@ -11,10 +11,8 @@ from PyQt6.QtGui import (
     QColor,
     QFont,
     QIcon,
-    QKeySequence,
     QPainter,
     QPixmap,
-    QShortcut,
 )
 from PyQt6.QtWidgets import (
     QApplication,
@@ -33,7 +31,6 @@ from PyQt6.QtWidgets import (
     QMessageBox,
     QPushButton,
     QScrollArea,
-    QSpinBox,
     QTabWidget,
     QVBoxLayout,
     QWidget,
@@ -42,7 +39,7 @@ from PyQt6.QtWidgets import (
 PROGRAM_NAME = "kkle"
 PROGRAM_TITLE = "Keystone Kappers Level Editor"
 ABOUT_TITLE = "Keystone Kappers\nEditor de Niveles"
-PROGRAM_VERSION = "0.1.0"
+PROGRAM_VERSION = "0.8.0"
 PROGRAM_DESCRIPTION = "Editor de niveles para Keystone Kappers Tribute"
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -70,29 +67,9 @@ TAM_BLOQUE = 32
 COLS = 20
 FILAS = 15
 
-NUM_BLOQUES = 16
 VACIO = -1
-CLAVES_BLOQUE = [format(numero, "X") for numero in range(NUM_BLOQUES)]
+CLAVES_BLOQUE: list[str] = []
 COLOR_FONDO_INICIAL = (50, 205, 50)
-
-PALETA_RETRO = [
-    (210, 95, 25),
-    (225, 195, 55),
-    (45, 130, 220),
-    (85, 200, 90),
-    (215, 50, 65),
-    (165, 85, 215),
-    (240, 240, 240),
-    (55, 65, 85),
-    (255, 105, 180),
-    (0, 200, 200),
-    (180, 230, 70),
-    (140, 90, 55),
-    (0, 150, 130),
-    (25, 45, 120),
-    (250, 220, 90),
-    (15, 15, 20),
-]
 
 TIPOS_BLOQUE = [
     "Sprite",
@@ -103,21 +80,27 @@ TIPOS_BLOQUE = [
     "Collectible",
     "Trigger",
     "Hazard",
+    "Player One",
 ]
 TIPO_DEFAULT = TIPOS_BLOQUE[0]
 
-BLOQUES_DEFAULT = {
-    clave: {
-        "letra": clave,
-        "color": list(PALETA_RETRO[indice % len(PALETA_RETRO)]),
+
+def iniciales_bloque(nombre: str) -> str:
+    partes = [parte for parte in nombre.split() if parte]
+    return "".join(parte[0].upper() for parte in partes) or "?"
+
+
+def _bloque_default(nombre: str) -> dict:
+    return {
+        "letra": iniciales_bloque(nombre),
+        "color": [150, 150, 150],
         "tipo": TIPO_DEFAULT,
         "colisionable": False,
         "imagen": "",
         "descripcion": "",
         "redimensionar": False,
     }
-    for indice, clave in enumerate(CLAVES_BLOQUE)
-}
+
 
 DARK_STYLE = """
     QMainWindow, QWidget, QDialog { background-color: #1e1e1e; color: #e0e0e0; }
@@ -153,6 +136,8 @@ def _logo_icon() -> QIcon:
 
 
 def clave_bloque(numero: int) -> str:
+    if 0 <= numero < len(CLAVES_BLOQUE):
+        return CLAVES_BLOQUE[numero]
     return format(numero, "X")
 
 
@@ -173,30 +158,30 @@ def _ruta_imagen(valor: str) -> Path | None:
     return ruta if ruta.is_file() else None
 
 
-def _normalizar_bloques(bloques: dict) -> dict:
-    normal = {}
-    for clave, base in BLOQUES_DEFAULT.items():
-        actual = bloques.get(clave, base)
-        if not isinstance(actual, dict):
-            actual = base
-        letra = str(actual.get("letra", base["letra"]))[:1] or base["letra"]
-        color = list(actual.get("color", base["color"]))[:3]
+def _normalizar_bloques(bloques: dict[str, dict]) -> dict[str, dict]:
+    normal: dict[str, dict] = {}
+    for clave, base in bloques.items():
+        if not isinstance(base, dict):
+            base = {}
+        inicial = iniciales_bloque(str(clave))
+        letra = str(base.get("letra", inicial)).strip() or inicial
+        color = list(base.get("color", [150, 150, 150]))[:3]
         color += [0] * (3 - len(color))
         try:
-            valores = [max(0, min(255, int(canal))) for canal in color]
+            valores = [max(0, min(255, int(c))) for c in color]
         except (TypeError, ValueError):
-            valores = list(base["color"])
-        tipo = actual.get("tipo", base["tipo"])
+            valores = [150, 150, 150]
+        tipo = base.get("tipo", TIPO_DEFAULT)
         if tipo not in TIPOS_BLOQUE:
-            tipo = base["tipo"]
-        colisionable = _a_bool(actual.get("colisionable", base["colisionable"]))
-        imagen = actual.get("imagen", base["imagen"])
+            tipo = TIPO_DEFAULT
+        colisionable = _a_bool(base.get("colisionable", False))
+        imagen = base.get("imagen", "")
         if not isinstance(imagen, str):
             imagen = ""
-        descripcion = actual.get("descripcion", base["descripcion"])
+        descripcion = base.get("descripcion", "")
         if not isinstance(descripcion, str):
             descripcion = ""
-        redimensionar = _a_bool(actual.get("redimensionar", base["redimensionar"]))
+        redimensionar = _a_bool(base.get("redimensionar", False))
         normal[clave] = {
             "letra": letra,
             "color": valores,
@@ -209,28 +194,101 @@ def _normalizar_bloques(bloques: dict) -> dict:
     return normal
 
 
-def cargar_bloques(ruta: Path | None = None) -> dict:
-    ruta = BLOQUES_FILE if ruta is None else ruta
+def _leer_json(ruta: Path):
     try:
         with open(ruta, encoding="utf-8") as f:
-            data = json.load(f)
-        if isinstance(data, dict) and data:
-            return _normalizar_bloques(data)
+            return json.load(f)
     except (FileNotFoundError, json.JSONDecodeError):
-        pass
-    return _normalizar_bloques({})
+        return None
 
 
-def guardar_bloques(bloques: dict, ruta: Path | None = None) -> None:
-    ruta = BLOQUES_FILE if ruta is None else ruta
-    with open(ruta, "w", encoding="utf-8") as f:
-        json.dump(_normalizar_bloques(bloques), f, indent=2, ensure_ascii=False)
+def _proyecto_vacio() -> dict:
+    return {"bloques": {}, "pantallas": [], "personaje_principal": ""}
 
 
-def ajustar_rgb(color, idx: int, delta: int) -> list[int]:
-    copia = list(color)
-    copia[idx] = max(0, min(255, copia[idx] + delta))
-    return copia
+def migrar_proyecto() -> dict:
+    """Construye el proyecto unificado desde los archivos antiguos."""
+    proyecto = _proyecto_vacio()
+    data = _leer_json(BLOQUES_FILE)
+    if isinstance(data, dict) and data:
+        proyecto["bloques"] = _normalizar_bloques(data)
+    if NIVELES_DIR.is_dir():
+        for ruta in sorted(NIVELES_DIR.glob("*.json")):
+            datos = _leer_json(ruta)
+            if isinstance(datos, dict):
+                pantalla = _normalizar_pantalla(datos)
+                if not pantalla["nombre"]:
+                    pantalla["nombre"] = ruta.stem
+                proyecto["pantallas"].append(pantalla)
+    return proyecto
+
+
+def cargar_proyecto() -> dict:
+    if PROYECTO_FILE.is_file():
+        datos = _leer_json(PROYECTO_FILE)
+        if isinstance(datos, dict):
+            proyecto = _proyecto_vacio()
+            bloques = datos.get("bloques")
+            if isinstance(bloques, dict):
+                proyecto["bloques"] = _normalizar_bloques(bloques)
+            pantallas = datos.get("pantallas")
+            if isinstance(pantallas, list):
+                proyecto["pantallas"] = [
+                    _normalizar_pantalla(p) for p in pantallas if isinstance(p, dict)
+                ]
+            personaje = datos.get("personaje_principal")
+            if isinstance(personaje, str):
+                proyecto["personaje_principal"] = personaje.strip()
+            return proyecto
+    return migrar_proyecto()
+
+
+def guardar_proyecto(proyecto: dict) -> Path:
+    payload = {
+        "bloques": _normalizar_bloques(proyecto.get("bloques", {})),
+        "pantallas": [
+            _normalizar_pantalla(p) for p in proyecto.get("pantallas", []) if isinstance(p, dict)
+        ],
+        "personaje_principal": str(proyecto.get("personaje_principal", "")),
+    }
+    PROYECTO_FILE.parent.mkdir(parents=True, exist_ok=True)
+    with open(PROYECTO_FILE, "w", encoding="utf-8") as f:
+        json.dump(payload, f, indent=2, ensure_ascii=False)
+    return PROYECTO_FILE
+
+
+def _ordenar_claves_bloques(bloques: dict[str, dict]) -> list[str]:
+    hexset = set("0123456789ABCDEF")
+    if bloques and all(len(clave) == 1 and clave in hexset for clave in bloques):
+        for clave in "0123456789ABCDEF":
+            bloques.setdefault(clave, _bloque_default(clave))
+        return list("0123456789ABCDEF")
+    return list(bloques.keys())
+
+
+def cargar_bloques(ruta: Path | None = None) -> dict[str, dict]:
+    if ruta is not None:
+        data = _leer_json(ruta)
+        bloques = _normalizar_bloques(data) if isinstance(data, dict) else {}
+    else:
+        proyecto = cargar_proyecto()
+        bloques = proyecto.get("bloques", {})
+    if not bloques:
+        bloques = {clave: _bloque_default(clave) for clave in "0123456789ABCDEF"}
+    bloques = _normalizar_bloques(bloques)
+    global CLAVES_BLOQUE
+    CLAVES_BLOQUE = _ordenar_claves_bloques(bloques)
+    return bloques
+
+
+def guardar_bloques(bloques: dict[str, dict], ruta: Path | None = None) -> None:
+    if ruta is not None:
+        with open(ruta, "w", encoding="utf-8") as f:
+            json.dump(_normalizar_bloques(bloques), f, indent=2, ensure_ascii=False)
+        return
+    proyecto = cargar_proyecto()
+    proyecto["bloques"] = _normalizar_bloques(bloques)
+    guardar_proyecto(proyecto)
 
 
 def matriz_vacia() -> list[list[int]]:
@@ -248,7 +306,7 @@ def _matriz_valida(data) -> bool:
         if not isinstance(fila, list) or len(fila) != COLS:
             return False
         for valor in fila:
-            if not isinstance(valor, int) or not (VACIO <= valor < NUM_BLOQUES):
+            if not isinstance(valor, int) or not (VACIO <= valor < max(len(CLAVES_BLOQUE), 16)):
                 return False
     return True
 
@@ -273,6 +331,10 @@ def _normalizar_color_fondo(valor) -> list[int]:
 
 def capas_vacias() -> dict[str, list[list[int]]]:
     return {capa: matriz_vacia() for capa in CAPAS_NIVEL}
+
+
+def _clonar_capas(capas: dict[str, list[list[int]]]) -> dict[str, list[list[int]]]:
+    return {capa: [fila[:] for fila in capas[capa]] for capa in CAPAS_NIVEL}
 
 
 def _normalizar_capas(data) -> dict[str, list[list[int]]]:
@@ -307,6 +369,10 @@ def normalizar_nivel(data) -> dict:
     return {"nombre": nombre, "capas": capas, "conexiones": conexiones, "fondo": fondo}
 
 
+def _normalizar_pantalla(pantalla) -> dict:
+    return normalizar_nivel(pantalla)
+
+
 def ruta_nivel(nombre: str) -> Path:
     return NIVELES_DIR / f"{nombre}.json"
 
@@ -317,59 +383,44 @@ def nombre_nivel_valido(nombre: str) -> bool:
     return not (set(nombre) & {"/", "\\"})
 
 
-def cargar_primera_pantalla() -> str:
-    try:
-        with open(PROYECTO_FILE, encoding="utf-8") as archivo:
-            datos = json.load(archivo)
-    except (FileNotFoundError, json.JSONDecodeError):
-        return ""
-    if not isinstance(datos, dict):
-        return ""
-    nombre = datos.get("primera_pantalla", "")
-    if not isinstance(nombre, str):
-        return ""
-    nombre = nombre.strip()
-    if not nombre_nivel_valido(nombre) or not ruta_nivel(nombre).is_file():
-        return ""
-    return nombre
+def cargar_personaje_principal() -> str:
+    return cargar_proyecto().get("personaje_principal", "")
 
 
-def guardar_primera_pantalla(nombre: str) -> Path:
-    if not nombre_nivel_valido(nombre):
-        raise ValueError("Nombre de pantalla inválido")
-    datos = {}
-    if PROYECTO_FILE.is_file():
-        try:
-            with open(PROYECTO_FILE, encoding="utf-8") as archivo:
-                datos = json.load(archivo)
-        except (FileNotFoundError, json.JSONDecodeError):
-            datos = {}
-        if not isinstance(datos, dict):
-            datos = {}
-    datos["primera_pantalla"] = nombre
-    PROYECTO_FILE.parent.mkdir(parents=True, exist_ok=True)
-    with open(PROYECTO_FILE, "w", encoding="utf-8") as archivo:
-        json.dump(datos, archivo, indent=2, ensure_ascii=False)
-    return PROYECTO_FILE
+def guardar_personaje_principal(nombre: str) -> Path:
+    proyecto = cargar_proyecto()
+    proyecto["personaje_principal"] = nombre.strip()
+    return guardar_proyecto(proyecto)
 
 
 def listar_niveles() -> list[str]:
-    if not NIVELES_DIR.is_dir():
-        return []
-    return sorted(ruta.stem for ruta in NIVELES_DIR.glob("*.json") if ruta.is_file())
+    proyecto = cargar_proyecto()
+    nombres = [p["nombre"] for p in proyecto["pantallas"] if p.get("nombre")]
+    if nombres:
+        return nombres
+    if NIVELES_DIR.is_dir():
+        return sorted(ruta.stem for ruta in NIVELES_DIR.glob("*.json") if ruta.is_file())
+    return []
 
 
 def cargar_nivel(nombre: str | None = None) -> dict:
-    ruta = NIVEL_FILE if nombre is None else ruta_nivel(nombre)
-    try:
-        with open(ruta, encoding="utf-8") as f:
-            data = json.load(f)
-    except (FileNotFoundError, json.JSONDecodeError):
+    proyecto = cargar_proyecto()
+    pantallas = proyecto["pantallas"]
+    if nombre:
+        for pantalla in pantallas:
+            if pantalla["nombre"] == nombre:
+                return pantalla
+        datos = _leer_json(ruta_nivel(nombre))
+        if isinstance(datos, dict):
+            nivel = normalizar_nivel(datos)
+            nivel["nombre"] = nombre
+            return nivel
         nivel = normalizar_nivel(None)
-        nivel["nombre"] = nombre or ""
+        nivel["nombre"] = nombre
         return nivel
-    nivel = normalizar_nivel(data)
-    nivel["nombre"] = nombre or nivel["nombre"]
+    if pantallas:
+        return pantallas[0]
+    nivel = normalizar_nivel(None)
     return nivel
 
 
@@ -377,18 +428,29 @@ def guardar_nivel(nivel: dict, nombre: str | None = None) -> Path:
     nombre = nombre if nombre is not None else str(nivel.get("nombre", ""))
     if not nombre_nivel_valido(nombre):
         raise ValueError("Nombre de nivel inválido")
-    capas = _normalizar_capas({"capas": nivel.get("capas"), "matriz": nivel.get("matriz")})
-    payload = {
-        "nombre": nombre,
-        "capas": capas,
-        "conexiones": _normalizar_conexiones(nivel.get("conexiones")),
-        "fondo": _normalizar_color_fondo(nivel.get("fondo")),
-    }
+    proyecto = cargar_proyecto()
+    pantalla = normalizar_nivel({**nivel, "nombre": nombre})
+    for indice, actual in enumerate(proyecto["pantallas"]):
+        if actual["nombre"] == nombre:
+            proyecto["pantallas"][indice] = pantalla
+            break
+    else:
+        proyecto["pantallas"].append(pantalla)
+    guardar_proyecto(proyecto)
+    # Espejo por pantalla para compatibilidad con herramientas previas
     NIVELES_DIR.mkdir(parents=True, exist_ok=True)
     ruta = ruta_nivel(nombre)
     with open(ruta, "w", encoding="utf-8") as f:
-        json.dump(payload, f, indent=2, ensure_ascii=False)
+        json.dump(pantalla, f, indent=2, ensure_ascii=False)
     return ruta
+
+
+def eliminar_nivel(nombre: str) -> None:
+    if not nombre:
+        return
+    proyecto = cargar_proyecto()
+    proyecto["pantallas"] = [p for p in proyecto["pantallas"] if p["nombre"] != nombre]
+    guardar_proyecto(proyecto)
 
 
 def _color_contraste(color) -> QColor:
@@ -468,10 +530,10 @@ class HelpDialog(QDialog):
         layout.addWidget(title_label)
 
         instructions = (
-            "1. Usa la pestaña <b>Paleta</b> para editar letras y colores de los bloques.<br>"
-            "2. Usa la pestaña <b>Nivel</b> para pintar el mapa y elegir la primera pantalla.<br>"
-            "3. Usa <b>Ver &rarr; Alternar modo oscuro/claro</b> para cambiar el tema.<br>"
-            "4. Consulta <b>Ayuda &rarr; Acerca de...</b> para ver la versión."
+            "1. Usa la pestaña <b>Bloques</b> para añadir bloques y elegir su color.<br>"
+            "2. Usa la pestaña <b>Nivel</b> para pintar el mapa y gestionar pantallas.<br>"
+            "3. Usa <b>Configuración &rarr; Personaje principal</b> para elegir el jugador.<br>"
+            "4. Usa <b>Ver &rarr; Alternar modo oscuro/claro</b> para cambiar el tema."
         )
         text_label = QLabel(instructions)
         text_label.setFont(QFont("Arial", 9))
@@ -490,15 +552,14 @@ class HelpDialog(QDialog):
 
 
 class PaletteEditorWidget(QWidget):
-    """Editor de la paleta de bloques (equivalente a editor2.py)."""
+    """Editor de bloques nombrados e ilimitados."""
 
     bloques_actualizados = pyqtSignal()
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
         self.bloques = cargar_bloques()
-        self.slot = CLAVES_BLOQUE[0]
-        self.rgb_spins: list[QSpinBox] = []
+        self.slot = CLAVES_BLOQUE[0] if CLAVES_BLOQUE else ""
         self._build_ui()
         self._cargar_slot()
 
@@ -512,7 +573,7 @@ class PaletteEditorWidget(QWidget):
         columna_color = QVBoxLayout()
         columna_color.addWidget(QLabel("Color / letra"))
         self.preview = QLabel()
-        self.preview.setFixedSize(192, 192)
+        self.preview.setFixedSize(128, 128)
         self.preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
         columna_color.addWidget(self.preview)
         columna_color.addStretch()
@@ -537,20 +598,42 @@ class PaletteEditorWidget(QWidget):
         derecha = QVBoxLayout()
 
         fila_slot = QHBoxLayout()
-        fila_slot.addWidget(QLabel("Slot:"))
+        fila_slot.addWidget(QLabel("Bloque:"))
         self.slot_selector = QComboBox()
-        for clave in CLAVES_BLOQUE:
-            self.slot_selector.addItem(clave, clave)
+        self._refrescar_slots()
         self.slot_selector.currentIndexChanged.connect(self._on_slot_changed)
         fila_slot.addWidget(self.slot_selector)
+        agregar_btn = QPushButton("Añadir")
+        agregar_btn.clicked.connect(self.agregar_bloque)
+        eliminar_btn = QPushButton("Eliminar")
+        eliminar_btn.clicked.connect(self.eliminar_bloque)
+        fila_slot.addWidget(agregar_btn)
+        fila_slot.addWidget(eliminar_btn)
         fila_slot.addStretch()
         derecha.addLayout(fila_slot)
+
+        fila_nombre = QHBoxLayout()
+        fila_nombre.addWidget(QLabel("Nombre:"))
+        self.nombre_input = QLineEdit()
+        self.nombre_input.textEdited.connect(self._on_nombre_changed)
+        fila_nombre.addWidget(self.nombre_input)
+        derecha.addLayout(fila_nombre)
+
+        fila_color = QHBoxLayout()
+        fila_color.addWidget(QLabel("Color:"))
+        self.color_muestra = QLabel()
+        self.color_muestra.setFixedSize(32, 32)
+        fila_color.addWidget(self.color_muestra)
+        self.color_btn = QPushButton("Seleccionar color...")
+        self.color_btn.clicked.connect(self._elegir_color)
+        fila_color.addWidget(self.color_btn)
+        fila_color.addStretch()
+        derecha.addLayout(fila_color)
 
         fila_letra = QHBoxLayout()
         fila_letra.addWidget(QLabel("Letra:"))
         self.letter_input = QLineEdit()
-        self.letter_input.setMaxLength(1)
-        self.letter_input.textChanged.connect(self._on_letter_changed)
+        self.letter_input.setReadOnly(True)
         fila_letra.addWidget(self.letter_input)
         fila_letra.addStretch()
         derecha.addLayout(fila_letra)
@@ -594,29 +677,6 @@ class PaletteEditorWidget(QWidget):
         fila_descripcion.addWidget(self.descripcion_input)
         derecha.addLayout(fila_descripcion)
 
-        for nombre, idx in (("R", 0), ("G", 1), ("B", 2)):
-            fila_rgb = QHBoxLayout()
-            fila_rgb.addWidget(QLabel(nombre))
-            spin = QSpinBox()
-            spin.setRange(0, 255)
-            spin.valueChanged.connect(lambda valor, i=idx: self._on_rgb_changed(i, valor))
-            fila_rgb.addWidget(spin)
-            self.rgb_spins.append(spin)
-            derecha.addLayout(fila_rgb)
-
-        paleta_grid = QGridLayout()
-        paleta_grid.addWidget(QLabel("Paleta:"), 0, 0, 1, 4)
-        for idx, color in enumerate(PALETA_RETRO):
-            boton = QPushButton()
-            boton.setFixedSize(54, 54)
-            boton.setStyleSheet(
-                f"background-color: rgb({color[0]},{color[1]},{color[2]});"
-                " border: 1px solid #dcdce6;"
-            )
-            boton.clicked.connect(lambda _checked=False, c=tuple(color): self._aplicar_color(c))
-            paleta_grid.addWidget(boton, 1 + idx // 4, idx % 4)
-        derecha.addLayout(paleta_grid)
-
         fila_botones = QHBoxLayout()
         guardar_btn = QPushButton(_icon("save"), "Guardar")
         guardar_btn.clicked.connect(self.guardar)
@@ -633,11 +693,29 @@ class PaletteEditorWidget(QWidget):
         layout.addLayout(izquierda)
         layout.addLayout(derecha)
 
+    def _refrescar_slots(self) -> None:
+        seleccionado = self.slot
+        self.slot_selector.blockSignals(True)
+        self.slot_selector.clear()
+        for nombre in self.bloques:
+            self.slot_selector.addItem(nombre, nombre)
+        if seleccionado in self.bloques:
+            self.slot_selector.setCurrentIndex(self.slot_selector.findData(seleccionado))
+        elif self.bloques:
+            self.slot = next(iter(self.bloques))
+            self.slot_selector.setCurrentIndex(0)
+        else:
+            self.slot = ""
+        self.slot_selector.blockSignals(False)
+
     def _cargar_slot(self) -> None:
+        if not self.slot or self.slot not in self.bloques:
+            return
         bloque = self.bloques[self.slot]
-        self.letter_input.blockSignals(True)
+        self.nombre_input.blockSignals(True)
+        self.nombre_input.setText(self.slot)
+        self.nombre_input.blockSignals(False)
         self.letter_input.setText(bloque["letra"])
-        self.letter_input.blockSignals(False)
         self.tipo_selector.blockSignals(True)
         self.tipo_selector.setCurrentText(bloque["tipo"])
         self.tipo_selector.blockSignals(False)
@@ -651,10 +729,6 @@ class PaletteEditorWidget(QWidget):
         self.redimensionar_check.blockSignals(True)
         self.redimensionar_check.setChecked(bloque["redimensionar"])
         self.redimensionar_check.blockSignals(False)
-        for spin, valor in zip(self.rgb_spins, bloque["color"], strict=False):
-            spin.blockSignals(True)
-            spin.setValue(valor)
-            spin.blockSignals(False)
         self._actualizar_preview()
 
     def _on_slot_changed(self, index: int) -> None:
@@ -664,12 +738,38 @@ class PaletteEditorWidget(QWidget):
         self.slot = datos
         self._cargar_slot()
 
-    def _on_letter_changed(self, texto: str) -> None:
-        self.bloques[self.slot]["letra"] = texto[:1] or " "
-        self._actualizar_preview()
+    def _on_nombre_changed(self, texto: str) -> None:
+        nuevo = texto.strip()
+        if not nuevo or nuevo == self.slot or nuevo in self.bloques:
+            return
+        reemplazado = False
+        nuevos: dict[str, dict] = {}
+        for clave, bloque in self.bloques.items():
+            if clave == self.slot:
+                copia = dict(bloque)
+                copia["letra"] = iniciales_bloque(nuevo)
+                nuevos[nuevo] = copia
+                reemplazado = True
+            else:
+                nuevos[clave] = bloque
+        if not reemplazado:
+            return
+        self.bloques = nuevos
+        self.slot = nuevo
+        global CLAVES_BLOQUE
+        CLAVES_BLOQUE = list(self.bloques.keys())
+        self._refrescar_slots()
+        self._cargar_slot()
 
     def _on_tipo_changed(self, texto: str) -> None:
+        if not self.slot or self.slot not in self.bloques:
+            return
         self.bloques[self.slot]["tipo"] = texto
+        if texto == "Player One":
+            for nombre, bloque in self.bloques.items():
+                if nombre != self.slot and bloque["tipo"] == "Player One":
+                    bloque["tipo"] = TIPO_DEFAULT
+            guardar_personaje_principal(self.slot)
         self._actualizar_preview()
 
     def _on_colisionable_changed(self, activo: bool) -> None:
@@ -699,35 +799,90 @@ class PaletteEditorWidget(QWidget):
         self.bloques[self.slot]["imagen"] = ruta
         self.imagen_input.setText(ruta)
         self._actualizar_preview()
-        self.status.setText("Imagen asignada (guarda la paleta para conservarla)")
+        self.status.setText("Imagen asignada (guarda los bloques para conservarla)")
 
     def _quitar_imagen(self) -> None:
         self.bloques[self.slot]["imagen"] = ""
         self.imagen_input.clear()
         self._actualizar_preview()
 
-    def _on_rgb_changed(self, idx: int, valor: int) -> None:
-        self.bloques[self.slot]["color"][idx] = valor
-        self._actualizar_preview()
+    def _elegir_color(self) -> None:
+        if not self.slot or self.slot not in self.bloques:
+            return
+        color_actual = QColor(*self.bloques[self.slot]["color"])
+        color = QColorDialog.getColor(color_actual, self, "Color del bloque")
+        if not color.isValid():
+            return
+        self._aplicar_color([color.red(), color.green(), color.blue()])
 
     def _aplicar_color(self, color) -> None:
-        self.bloques[self.slot]["color"] = [int(canal) for canal in color]
-        for spin, valor in zip(self.rgb_spins, self.bloques[self.slot]["color"], strict=False):
-            spin.blockSignals(True)
-            spin.setValue(valor)
-            spin.blockSignals(False)
+        if not self.slot or self.slot not in self.bloques:
+            return
+        self.bloques[self.slot]["color"] = [int(canal) for canal in color][:3]
         self._actualizar_preview()
 
+    def agregar_bloque(self) -> None:
+        nombre, aceptado = QInputDialog.getText(self, "Nuevo bloque", "Nombre del bloque:")
+        nombre = nombre.strip()
+        if not aceptado or not nombre:
+            return
+        if nombre in self.bloques:
+            QMessageBox.warning(self, "Bloque existente", f"Ya existe el bloque '{nombre}'.")
+            return
+        self.bloques[nombre] = _bloque_default(nombre)
+        self.slot = nombre
+        global CLAVES_BLOQUE
+        CLAVES_BLOQUE = list(self.bloques.keys())
+        self._refrescar_slots()
+        self._cargar_slot()
+        self.status.setText(f"Bloque '{nombre}' añadido")
+
+    def eliminar_bloque(self) -> None:
+        if not self.slot or self.slot not in self.bloques:
+            return
+        if len(self.bloques) <= 1:
+            QMessageBox.information(self, "Eliminar bloque", "Debe quedar al menos un bloque.")
+            return
+        nombres = list(self.bloques.keys())
+        indice = nombres.index(self.slot)
+        nombre = self.slot
+        del self.bloques[nombre]
+        self._remap_indices_bloques(indice)
+        self.slot = next(iter(self.bloques))
+        global CLAVES_BLOQUE
+        CLAVES_BLOQUE = list(self.bloques.keys())
+        self._refrescar_slots()
+        self._cargar_slot()
+        self.status.setText(f"Bloque '{nombre}' eliminado")
+
+    def _remap_indices_bloques(self, indice_eliminado: int) -> None:
+        proyecto = cargar_proyecto()
+        for pantalla in proyecto["pantallas"]:
+            for capa in CAPAS_NIVEL:
+                matriz = pantalla["capas"][capa]
+                for fila in matriz:
+                    for col, valor in enumerate(fila):
+                        if valor == indice_eliminado:
+                            fila[col] = VACIO
+                        elif valor > indice_eliminado:
+                            fila[col] = valor - 1
+        guardar_proyecto(proyecto)
+
     def _actualizar_preview(self) -> None:
+        if not self.slot or self.slot not in self.bloques:
+            return
         bloque = self.bloques[self.slot]
         r, g, b = bloque["color"]
         letra = bloque["letra"] or " "
         contraste = _color_contraste(bloque["color"])
+        self.color_muestra.setStyleSheet(
+            f"background-color: rgb({r},{g},{b}); border: 1px solid #555;"
+        )
         self.preview.setPixmap(QPixmap())
         self.preview.setStyleSheet(
             f"background-color: rgb({r},{g},{b});"
             f" color: rgb({contraste.red()},{contraste.green()},{contraste.blue()});"
-            " border: 2px solid #e6e6f0; font-size: 64px; font-weight: bold;"
+            " border: 2px solid #e6e6f0; font-size: 48px; font-weight: bold;"
         )
         self.preview.setText(letra)
 
@@ -761,20 +916,23 @@ class PaletteEditorWidget(QWidget):
         colisionable = "Sí" if bloque["colisionable"] else "No"
         imagen = Path(bloque["imagen"]).name if bloque.get("imagen") else "(ninguna)"
         self.resumen.setText(
-            f"Slot {self.slot} | Letra: '{letra}' | RGB: {bloque['color']}\n"
+            f"Bloque: {self.slot} | Letra: '{letra}' | RGB: {bloque['color']}\n"
             f"Tipo: {bloque['tipo']} | Colisionable: {colisionable}\n"
             f"Imagen: {imagen}"
         )
 
     def guardar(self) -> None:
         guardar_bloques(self.bloques)
-        self.status.setText("Paleta guardada en bloques.json")
+        self.status.setText("Bloques guardados en proyecto.json")
         self.bloques_actualizados.emit()
 
     def recargar(self) -> None:
         self.bloques = cargar_bloques()
+        if self.slot not in self.bloques:
+            self.slot = CLAVES_BLOQUE[0] if CLAVES_BLOQUE else ""
+        self._refrescar_slots()
         self._cargar_slot()
-        self.status.setText("Paleta recargada desde bloques.json")
+        self.status.setText("Bloques recargados desde proyecto.json")
         self.bloques_actualizados.emit()
 
 
@@ -831,7 +989,7 @@ class LevelCanvas(QWidget):
                         painter.drawText(
                             rect,
                             Qt.AlignmentFlag.AlignCenter,
-                            str(bloque["letra"])[:1],
+                            str(bloque["letra"]),
                         )
         painter.end()
 
@@ -843,10 +1001,7 @@ class LevelCanvas(QWidget):
         if not (0 <= col < COLS and 0 <= fila < FILAS):
             return
         nuevo = VACIO if borrar else self.editor.slot_activo
-        matriz = self.editor.capas[self.editor.capa_activa]
-        if matriz[fila][col] != nuevo:
-            matriz[fila][col] = nuevo
-            self.update()
+        self.editor.colocar_bloque(fila, col, nuevo)
 
     def mousePressEvent(self, event) -> None:
         if event.button() == Qt.MouseButton.LeftButton:
@@ -886,7 +1041,7 @@ def renderizar_nivel(capas, bloques: dict, fondo: list[int] | None = None) -> QP
                     continue
                 rect = QRect(col * TAM_BLOQUE, fila * TAM_BLOQUE, TAM_BLOQUE, TAM_BLOQUE)
                 clave = clave_bloque(valor)
-                bloque = bloques.get(clave, BLOQUES_DEFAULT.get(clave, {}))
+                bloque = bloques.get(clave, _bloque_default(clave))
                 ruta_imagen = _ruta_imagen(bloque.get("imagen", ""))
                 imagen = QPixmap(str(ruta_imagen)) if ruta_imagen is not None else QPixmap()
                 if not imagen.isNull():
@@ -970,35 +1125,34 @@ class LevelPreviewDialog(QDialog):
 
 
 class LevelEditorWidget(QWidget):
-    """Editor de niveles con nombre y conexiones."""
+    """Editor de niveles con pantallas dinámicas y conexiones."""
 
-    primera_pantalla_cambiada = pyqtSignal(str)
+    proyecto_cargado = pyqtSignal()
 
     def __init__(
         self,
         parent=None,
         nombre_inicial: str = "",
-        primera_pantalla_inicial: str = "",
     ) -> None:
         super().__init__(parent)
         self.bloques = cargar_bloques()
-        if nombre_inicial and ruta_nivel(nombre_inicial).is_file():
+        nombres = listar_niveles()
+        if nombre_inicial and nombre_inicial in nombres:
             nivel = cargar_nivel(nombre_inicial)
+        elif nombres:
+            nivel = cargar_nivel(nombres[0])
         else:
             nivel = cargar_nivel()
         self.nombre_nivel = nivel["nombre"]
-        self.primera_pantalla = primera_pantalla_inicial
         self.capas = _normalizar_capas(nivel)
         self.conexiones = nivel["conexiones"]
         self.fondo = _normalizar_color_fondo(nivel.get("fondo"))
         self.capa_activa = "main"
         self.slot_activo = 0
         self.mostrar_letras = True
-        self.slot_buttons: list[QPushButton] = []
         self.conexion_inputs: dict[str, QLineEdit] = {}
         self._build_ui()
         self._actualizar_slots()
-        self._actualizar_primera_pantalla()
         self._aplicar_nivel(nivel)
 
     def _build_ui(self) -> None:
@@ -1020,22 +1174,19 @@ class LevelEditorWidget(QWidget):
 
         controles = QVBoxLayout()
 
-        fila_nombre = QHBoxLayout()
-        fila_nombre.addWidget(QLabel("Nivel:"))
-        self.nombre_label = QLabel()
-        fila_nombre.addWidget(self.nombre_label)
-        fila_nombre.addStretch()
-        controles.addLayout(fila_nombre)
-
-        fila_primera_pantalla = QHBoxLayout()
-        fila_primera_pantalla.addWidget(QLabel("Primera pantalla:"))
-        self.primera_pantalla_label = QLabel()
-        fila_primera_pantalla.addWidget(self.primera_pantalla_label)
-        self.boton_primera_pantalla = QPushButton(_icon("preview"), "Elegir...")
-        self.boton_primera_pantalla.clicked.connect(self.elegir_primera_pantalla)
-        fila_primera_pantalla.addWidget(self.boton_primera_pantalla)
-        fila_primera_pantalla.addStretch()
-        controles.addLayout(fila_primera_pantalla)
+        fila_pantalla = QHBoxLayout()
+        fila_pantalla.addWidget(QLabel("Pantalla:"))
+        self.pantalla_selector = QComboBox()
+        self.pantalla_selector.currentIndexChanged.connect(self._on_pantalla_changed)
+        fila_pantalla.addWidget(self.pantalla_selector)
+        agregar_pantalla_btn = QPushButton("Añadir")
+        agregar_pantalla_btn.clicked.connect(self.agregar_pantalla)
+        eliminar_pantalla_btn = QPushButton("Eliminar")
+        eliminar_pantalla_btn.clicked.connect(self.eliminar_pantalla)
+        fila_pantalla.addWidget(agregar_pantalla_btn)
+        fila_pantalla.addWidget(eliminar_pantalla_btn)
+        fila_pantalla.addStretch()
+        controles.addLayout(fila_pantalla)
 
         fila_capa = QHBoxLayout()
         fila_capa.addWidget(QLabel("Capa activa:"))
@@ -1083,18 +1234,27 @@ class LevelEditorWidget(QWidget):
         controles.addWidget(grupo_fondo)
 
         controles.addWidget(QLabel("Bloque activo:"))
-        grid = QGridLayout()
-        for numero, clave in enumerate(CLAVES_BLOQUE):
-            boton = QPushButton()
-            boton.setCheckable(True)
-            boton.clicked.connect(lambda _checked=False, n=numero: self._seleccionar_slot(n))
-            grid.addWidget(boton, numero // 4, numero % 4)
-            self.slot_buttons.append(boton)
+        self.slot_selector = QComboBox()
+        self.slot_selector.currentIndexChanged.connect(self._on_slot_combo_changed)
+        controles.addWidget(self.slot_selector)
 
-            atajo = QShortcut(QKeySequence(clave), self)
-            atajo.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
-            atajo.activated.connect(lambda n=numero: self._seleccionar_slot(n))
-        controles.addLayout(grid)
+        fila_preview = QHBoxLayout()
+        columna_color = QVBoxLayout()
+        columna_color.addWidget(QLabel("Color / letra"))
+        self.bloque_preview = QLabel()
+        self.bloque_preview.setFixedSize(64, 64)
+        self.bloque_preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        columna_color.addWidget(self.bloque_preview)
+        columna_imagen = QVBoxLayout()
+        columna_imagen.addWidget(QLabel("Miniatura"))
+        self.bloque_thumbnail = QLabel()
+        self.bloque_thumbnail.setFixedSize(64, 64)
+        self.bloque_thumbnail.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        columna_imagen.addWidget(self.bloque_thumbnail)
+        fila_preview.addLayout(columna_color)
+        fila_preview.addLayout(columna_imagen)
+        fila_preview.addStretch()
+        controles.addLayout(fila_preview)
 
         self.check_letras = QCheckBox("Mostrar letras")
         self.check_letras.setChecked(True)
@@ -1111,13 +1271,25 @@ class LevelEditorWidget(QWidget):
         layout.addLayout(controles)
 
     def _actualizar_slots(self) -> None:
-        for numero, boton in enumerate(self.slot_buttons):
-            clave = CLAVES_BLOQUE[numero]
-            bloque = self.bloques.get(clave, BLOQUES_DEFAULT[clave])
-            boton.setText(f"{clave}: '{bloque['letra']}'")
-            boton.setChecked(numero == self.slot_activo)
+        self.slot_selector.blockSignals(True)
+        self.slot_selector.clear()
+        for numero, clave in enumerate(CLAVES_BLOQUE):
+            bloque = self.bloques.get(clave, _bloque_default(clave))
+            self.slot_selector.addItem(f"{clave}: '{bloque['letra']}'", numero)
+        if 0 <= self.slot_activo < self.slot_selector.count():
+            self.slot_selector.setCurrentIndex(self.slot_activo)
+        self.slot_selector.blockSignals(False)
+        self._actualizar_preview_bloque()
+
+    def _on_slot_combo_changed(self, indice: int) -> None:
+        numero = self.slot_selector.itemData(indice)
+        if numero is None:
+            return
+        self._seleccionar_slot(numero)
 
     def _seleccionar_slot(self, numero: int) -> None:
+        if not (0 <= numero < len(CLAVES_BLOQUE)):
+            return
         self.slot_activo = numero
         self._actualizar_slots()
         if self.capa_activa == "fondo":
@@ -1128,10 +1300,90 @@ class LevelEditorWidget(QWidget):
                 f"Capa: {ETIQUETAS_CAPA[self.capa_activa]}"
             )
 
+    def _actualizar_preview_bloque(self) -> None:
+        self.bloque_preview.setPixmap(QPixmap())
+        self.bloque_thumbnail.setPixmap(QPixmap())
+        self.bloque_preview.setText("")
+        self.bloque_thumbnail.setText("")
+        if not (0 <= self.slot_activo < len(CLAVES_BLOQUE)):
+            return
+        clave = CLAVES_BLOQUE[self.slot_activo]
+        bloque = self.bloques.get(clave, _bloque_default(clave))
+        color = bloque["color"]
+        contraste = _color_contraste(color)
+        self.bloque_preview.setStyleSheet(
+            f"background-color: rgb({color[0]},{color[1]},{color[2]});"
+            f" color: rgb({contraste.red()},{contraste.green()},{contraste.blue()});"
+            " border: 2px solid #e6e6f0; font-size: 24px; font-weight: bold;"
+        )
+        self.bloque_preview.setText(bloque["letra"] or " ")
+
+        ruta_imagen = _ruta_imagen(bloque.get("imagen", ""))
+        pixmap = QPixmap(str(ruta_imagen)) if ruta_imagen is not None else QPixmap()
+        if not pixmap.isNull():
+            self.bloque_thumbnail.setStyleSheet("border: 2px solid #e6e6f0;")
+            if bloque["redimensionar"]:
+                self.bloque_thumbnail.setPixmap(
+                    pixmap.scaled(
+                        32,
+                        32,
+                        Qt.AspectRatioMode.IgnoreAspectRatio,
+                        Qt.TransformationMode.SmoothTransformation,
+                    )
+                )
+            else:
+                self.bloque_thumbnail.setPixmap(
+                    pixmap.scaled(
+                        self.bloque_thumbnail.size(),
+                        Qt.AspectRatioMode.KeepAspectRatio,
+                        Qt.TransformationMode.SmoothTransformation,
+                    )
+                )
+        else:
+            self.bloque_thumbnail.setStyleSheet("border: 2px dashed #777; color: #999;")
+            self.bloque_thumbnail.setText("Sin imagen")
+
+    def _indice_player_one(self) -> int | None:
+        for indice, clave in enumerate(CLAVES_BLOQUE):
+            bloque = self.bloques.get(clave)
+            if bloque and bloque.get("tipo") == "Player One":
+                return indice
+        return None
+
+    def _limpiar_player_one_global(self) -> None:
+        indice = self._indice_player_one()
+        if indice is None:
+            return
+        for nombre_capa in CAPAS_NIVEL:
+            for fila_datos in self.capas[nombre_capa]:
+                for col, valor in enumerate(fila_datos):
+                    if valor == indice:
+                        fila_datos[col] = VACIO
+        proyecto = cargar_proyecto()
+        for pantalla in proyecto["pantallas"]:
+            if pantalla.get("nombre") == self.nombre_nivel:
+                pantalla["capas"] = _clonar_capas(self.capas)
+                continue
+            for nombre_capa in CAPAS_NIVEL:
+                for fila_datos in pantalla["capas"][nombre_capa]:
+                    for col, valor in enumerate(fila_datos):
+                        if valor == indice:
+                            fila_datos[col] = VACIO
+        guardar_proyecto(proyecto)
+
+    def colocar_bloque(self, fila: int, col: int, nuevo: int) -> None:
+        if self.capa_activa not in CAPAS_NIVEL:
+            return
+        if nuevo != VACIO and nuevo == self._indice_player_one():
+            self._limpiar_player_one_global()
+        matriz = self.capas[self.capa_activa]
+        if matriz[fila][col] != nuevo:
+            matriz[fila][col] = nuevo
+            self.canvas.update()
+
     def _actualizar_estado_capa(self) -> None:
         habilitado = self.capa_activa != "fondo"
-        for boton in self.slot_buttons:
-            boton.setEnabled(habilitado)
+        self.slot_selector.setEnabled(habilitado)
         self.check_letras.setEnabled(habilitado)
 
     def _on_capa_changed(self, _indice: int) -> None:
@@ -1151,40 +1403,78 @@ class LevelEditorWidget(QWidget):
         self.canvas.update()
 
     def _actualizar_nombre(self) -> None:
-        self.nombre_label.setText(self.nombre_nivel or "(sin guardar)")
-
-    def _actualizar_primera_pantalla(self) -> None:
-        self.primera_pantalla_label.setText(self.primera_pantalla or "(sin definir)")
-
-    def elegir_primera_pantalla(self) -> None:
-        nombres = listar_niveles()
-        if not nombres:
-            QMessageBox.information(
-                self,
-                "Primera pantalla",
-                "Todavía no hay niveles guardados para elegir.",
-            )
+        ventana = self.window()
+        tabs = getattr(ventana, "tabs", None)
+        if tabs is None:
             return
-        indice = nombres.index(self.primera_pantalla) if self.primera_pantalla in nombres else 0
-        nombre, aceptado = QInputDialog.getItem(
-            self,
-            "Primera pantalla",
-            "Nombre de la pantalla inicial:",
-            nombres,
-            indice,
-            False,
-        )
+        indice = tabs.indexOf(self)
+        if indice >= 0:
+            tabs.setTabText(indice, PROYECTO_FILE.name or "Nivel")
+
+    def _actualizar_lista_pantallas(self) -> None:
+        nombres = listar_niveles()
+        self.pantalla_selector.blockSignals(True)
+        self.pantalla_selector.clear()
+        for nombre in nombres:
+            self.pantalla_selector.addItem(nombre, nombre)
+        if self.nombre_nivel in nombres:
+            self.pantalla_selector.setCurrentIndex(
+                self.pantalla_selector.findData(self.nombre_nivel)
+            )
+        self.pantalla_selector.blockSignals(False)
+
+    def _on_pantalla_changed(self, indice: int) -> None:
+        nombre = self.pantalla_selector.itemData(indice)
+        if not nombre or nombre == self.nombre_nivel:
+            return
+        self._aplicar_nivel(cargar_nivel(nombre))
+
+    def agregar_pantalla(self) -> None:
+        nombre, aceptado = QInputDialog.getText(self, "Nueva pantalla", "Nombre de la pantalla:")
+        nombre = nombre.strip()
         if not aceptado or not nombre:
             return
-        try:
-            guardar_primera_pantalla(nombre)
-        except (OSError, ValueError) as error:
-            QMessageBox.warning(self, "No se pudo guardar", str(error))
+        if not nombre_nivel_valido(nombre):
+            QMessageBox.warning(
+                self,
+                "Nombre inválido",
+                "El nombre no puede estar vacío ni contener barras o empezar por punto.",
+            )
             return
-        self.primera_pantalla = nombre
-        self._actualizar_primera_pantalla()
-        self.status.setText(f"Primera pantalla: {nombre}")
-        self.primera_pantalla_cambiada.emit(nombre)
+        if nombre in listar_niveles():
+            QMessageBox.warning(self, "Pantalla existente", f"Ya existe '{nombre}'.")
+            return
+        nuevo = normalizar_nivel(None)
+        nuevo["nombre"] = nombre
+        try:
+            guardar_nivel(nuevo, nombre)
+        except (OSError, ValueError) as error:
+            QMessageBox.warning(self, "No se pudo crear", str(error))
+            return
+        self._aplicar_nivel(cargar_nivel(nombre))
+        self.status.setText(f"Pantalla '{nombre}' añadida")
+
+    def eliminar_pantalla(self) -> None:
+        if not self.nombre_nivel:
+            return
+        if len(listar_niveles()) <= 1:
+            QMessageBox.information(self, "Eliminar pantalla", "Debe quedar al menos una pantalla.")
+            return
+        respuesta = QMessageBox.question(
+            self,
+            "Eliminar pantalla",
+            f"¿Eliminar la pantalla '{self.nombre_nivel}'?",
+        )
+        if respuesta != QMessageBox.StandardButton.Yes:
+            return
+        nombre = self.nombre_nivel
+        eliminar_nivel(nombre)
+        restantes = listar_niveles()
+        if restantes:
+            self._aplicar_nivel(cargar_nivel(restantes[0]))
+        else:
+            self._aplicar_nivel(normalizar_nivel(None))
+        self.status.setText(f"Pantalla '{nombre}' eliminada")
 
     def _actualizar_muestra_fondo(self) -> None:
         rojo, verde, azul = self.fondo
@@ -1218,6 +1508,7 @@ class LevelEditorWidget(QWidget):
         for nombre, campo in self.conexion_inputs.items():
             campo.setText(self.conexiones.get(nombre, ""))
         self._actualizar_nombre()
+        self._actualizar_lista_pantallas()
         self._actualizar_muestra_fondo()
         self.canvas.update()
 
@@ -1243,6 +1534,7 @@ class LevelEditorWidget(QWidget):
             return False
         self.nombre_nivel = nombre
         self._actualizar_nombre()
+        self._actualizar_lista_pantallas()
         self.status.setText(f"Nivel '{nombre}' guardado")
         return True
 
@@ -1267,7 +1559,7 @@ class LevelEditorWidget(QWidget):
                 "El nombre no puede estar vacío ni contener barras o empezar por punto.",
             )
             return
-        if nombre != self.nombre_nivel and ruta_nivel(nombre).exists():
+        if nombre != self.nombre_nivel and nombre in listar_niveles():
             respuesta = QMessageBox.question(
                 self,
                 "Sobrescribir",
@@ -1293,18 +1585,41 @@ class LevelEditorWidget(QWidget):
         LevelPreviewDialog(pixmap, self.nombre_nivel, self, dark_mode=dark_mode).exec()
 
     def abrir(self) -> None:
-        nombres = listar_niveles()
-        if not nombres:
-            QMessageBox.information(self, "Abrir nivel", "Todavía no hay niveles guardados.")
-            return
-        indice = nombres.index(self.nombre_nivel) if self.nombre_nivel in nombres else 0
-        nombre, aceptado = QInputDialog.getItem(
-            self, "Abrir nivel", "Nivel:", nombres, indice, False
+        global PROYECTO_FILE
+        ventana = self.window()
+        directorio = getattr(ventana, "last_project_dir", "") or str(PROYECTO_FILE.parent)
+        ruta, _ = QFileDialog.getOpenFileName(
+            self,
+            "Cargar proyecto",
+            directorio,
+            "Proyecto Keystone (*.json);;Todos los archivos (*)",
         )
-        if not aceptado or not nombre:
+        if not ruta:
             return
-        self._aplicar_nivel(cargar_nivel(nombre))
-        self.status.setText(f"Nivel '{nombre}' abierto")
+        ruta_path = Path(ruta)
+        datos = _leer_json(ruta_path)
+        if not isinstance(datos, dict) or "pantallas" not in datos:
+            QMessageBox.warning(
+                self,
+                "Archivo inválido",
+                "El archivo seleccionado no es un proyecto válido.",
+            )
+            return
+        PROYECTO_FILE = ruta_path
+        if hasattr(ventana, "last_project_dir"):
+            ventana.last_project_dir = str(ruta_path.parent)
+        self.bloques = cargar_bloques()
+        nombres = listar_niveles()
+        if self.nombre_nivel in nombres:
+            nivel = cargar_nivel(self.nombre_nivel)
+        elif nombres:
+            nivel = cargar_nivel(nombres[0])
+        else:
+            nivel = normalizar_nivel(None)
+        self._actualizar_slots()
+        self._aplicar_nivel(nivel)
+        self.proyecto_cargado.emit()
+        self.status.setText(f"Proyecto '{ruta_path.name}' cargado")
 
     def limpiar(self) -> None:
         if self.capa_activa == "fondo":
@@ -1331,8 +1646,8 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.dark_mode = False
         self.last_image_dir = ""
+        self.last_project_dir = ""
         self.last_level = ""
-        self.primera_pantalla = ""
         self.setWindowTitle(PROGRAM_TITLE)
         self.setWindowIcon(_logo_icon())
         self.resize(1000, 720)
@@ -1344,15 +1659,13 @@ class MainWindow(QMainWindow):
     def _build_central(self) -> None:
         self.tabs = QTabWidget()
         self.palette_editor = PaletteEditorWidget()
-        self.level_editor = LevelEditorWidget(
-            nombre_inicial=self.last_level,
-            primera_pantalla_inicial=self.primera_pantalla,
-        )
+        self.level_editor = LevelEditorWidget(nombre_inicial=self.last_level)
         self.palette_editor.bloques_actualizados.connect(self.level_editor.recargar_bloques)
-        self.level_editor.primera_pantalla_cambiada.connect(self._on_primera_pantalla_cambiada)
-        self.tabs.addTab(self._scroll(self.palette_editor), "Paleta")
+        self.level_editor.proyecto_cargado.connect(self.palette_editor.recargar)
+        self.tabs.addTab(self._scroll(self.palette_editor), "Bloques")
         self.tabs.addTab(self.level_editor, "Nivel")
         self.setCentralWidget(self.tabs)
+        self.level_editor._actualizar_nombre()
 
     def _scroll(self, widget: QWidget) -> QScrollArea:
         area = QScrollArea()
@@ -1364,10 +1677,25 @@ class MainWindow(QMainWindow):
         menu_bar = self.menuBar()
 
         file_menu = menu_bar.addMenu("Archivo")
+        cargar_action = QAction(_icon("folder_open"), "Cargar nivel", self)
+        cargar_action.triggered.connect(lambda: self.level_editor.abrir())
+        file_menu.addAction(cargar_action)
+        guardar_action = QAction(_icon("save"), "Guardar nivel", self)
+        guardar_action.setShortcut("Ctrl+S")
+        guardar_action.triggered.connect(lambda: self.level_editor.guardar())
+        file_menu.addAction(guardar_action)
+        guardar_como_action = QAction(_icon("save_as"), "Guardar nivel como", self)
+        guardar_como_action.triggered.connect(lambda: self.level_editor.guardar_como())
+        file_menu.addAction(guardar_como_action)
         exit_action = QAction(_icon("exit_to_app"), "Salir", self)
         exit_action.setShortcut("Ctrl+Q")
         exit_action.triggered.connect(self.close)
         file_menu.addAction(exit_action)
+
+        config_menu = menu_bar.addMenu("Configuración")
+        personaje_action = QAction(_icon("info"), "Personaje principal", self)
+        personaje_action.triggered.connect(self.elegir_personaje_principal)
+        config_menu.addAction(personaje_action)
 
         view_menu = menu_bar.addMenu("Ver")
         self.dark_mode_action = QAction(_icon("brightness_6"), "Alternar modo oscuro/claro", self)
@@ -1384,6 +1712,40 @@ class MainWindow(QMainWindow):
         about_action.triggered.connect(self.show_about)
         help_menu.addAction(about_action)
 
+    def elegir_personaje_principal(self) -> None:
+        bloques = cargar_bloques()
+        if not bloques:
+            QMessageBox.information(self, "Personaje principal", "No hay bloques definidos.")
+            return
+        nombres = list(bloques.keys())
+        actual = next(
+            (nombre for nombre, bloque in bloques.items() if bloque.get("tipo") == "Player One"),
+            "",
+        )
+        indice = nombres.index(actual) if actual in nombres else 0
+        nombre, aceptado = QInputDialog.getItem(
+            self,
+            "Personaje principal",
+            "Bloque del personaje principal:",
+            nombres,
+            indice,
+            False,
+        )
+        if not aceptado or not nombre:
+            return
+        for clave, bloque in bloques.items():
+            if clave == nombre:
+                bloque["tipo"] = "Player One"
+            elif bloque.get("tipo") == "Player One":
+                bloque["tipo"] = TIPO_DEFAULT
+        guardar_bloques(bloques)
+        guardar_personaje_principal(nombre)
+        self.palette_editor.bloques = bloques
+        self.palette_editor.slot = nombre
+        self.palette_editor._refrescar_slots()
+        self.palette_editor._cargar_slot()
+        self.statusBar().showMessage(f"Personaje principal: {nombre}")
+
     def _apply_dark_mode(self, enabled: bool) -> None:
         self.dark_mode = enabled
         self.setStyleSheet(DARK_STYLE if enabled else "")
@@ -1399,10 +1761,6 @@ class MainWindow(QMainWindow):
         frame.moveCenter(screen.availableGeometry().center())
         self.move(frame.topLeft())
 
-    def _on_primera_pantalla_cambiada(self, nombre: str) -> None:
-        self.primera_pantalla = nombre
-        self.statusBar().showMessage(f"Primera pantalla: {nombre}")
-
     def _nivel_mas_reciente(self) -> str:
         nombres = listar_niveles()
         if not nombres:
@@ -1413,7 +1771,6 @@ class MainWindow(QMainWindow):
             return nombres[0]
 
     def _load_preferences(self) -> None:
-        self.primera_pantalla = cargar_primera_pantalla()
         if not CONFIG_FILE.exists():
             self._center()
             self.last_level = self._nivel_mas_reciente()
@@ -1439,6 +1796,7 @@ class MainWindow(QMainWindow):
         if dark_mode is not None:
             self._apply_dark_mode(dark_mode.lower() == "true")
         self.last_image_dir = root.findtext("settings/last_image_dir") or ""
+        self.last_project_dir = root.findtext("settings/last_project_dir") or ""
         self.last_level = root.findtext("settings/last_level") or ""
         if not self.last_level:
             self.last_level = self._nivel_mas_reciente()
@@ -1453,6 +1811,7 @@ class MainWindow(QMainWindow):
         settings = ET.SubElement(root, "settings")
         ET.SubElement(settings, "dark_mode").text = str(self.dark_mode).lower()
         ET.SubElement(settings, "last_image_dir").text = self.last_image_dir
+        ET.SubElement(settings, "last_project_dir").text = self.last_project_dir
         nivel = getattr(self, "level_editor", None)
         ET.SubElement(settings, "last_level").text = getattr(nivel, "nombre_nivel", "")
         tree = ET.ElementTree(root)

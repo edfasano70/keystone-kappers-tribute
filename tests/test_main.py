@@ -20,7 +20,7 @@ def _action_texts(window, menu_index):
 
 def test_menus(qapp):
     window = MainWindow()
-    assert _menu_titles(window) == ["Archivo", "Ver", "Ayuda"]
+    assert _menu_titles(window) == ["Archivo", "Configuración", "Ver", "Ayuda"]
 
 
 def test_file_menu_has_exit(qapp):
@@ -30,12 +30,12 @@ def test_file_menu_has_exit(qapp):
 
 def test_view_menu_has_dark_mode_toggle(qapp):
     window = MainWindow()
-    assert "Alternar modo oscuro/claro" in _action_texts(window, 1)
+    assert "Alternar modo oscuro/claro" in _action_texts(window, 2)
 
 
 def test_help_menu_actions(qapp):
     window = MainWindow()
-    assert _action_texts(window, 2) == ["Instrucciones", "Acerca de..."]
+    assert _action_texts(window, 3) == ["Instrucciones", "Acerca de..."]
 
 
 def test_toggle_dark_mode(qapp):
@@ -77,7 +77,7 @@ def test_preferences_persisted(qapp):
 
 def test_menu_actions_have_icons(qapp):
     window = MainWindow()
-    for menu_index in range(3):
+    for menu_index in range(4):
         for action in window.menuBar().actions()[menu_index].menu().actions():
             assert not action.icon().isNull(), action.text()
 
@@ -100,7 +100,6 @@ def test_palette_has_16_hex_blocks(qapp):
     selector = window.palette_editor.slot_selector
     assert selector.count() == 16
     assert [selector.itemText(i) for i in range(16)] == list("0123456789ABCDEF")
-    assert len(main.PALETA_RETRO) == 16
     for bloque in window.palette_editor.bloques.values():
         assert bloque["tipo"] in main.TIPOS_BLOQUE
         assert bloque["colisionable"] is False
@@ -226,9 +225,7 @@ def test_palette_imagen_preview_y_persistencia(qapp, tmp_path):
     palette = window.palette_editor
     assert palette.bloques[palette.slot]["imagen"] == ""
 
-    palette.rgb_spins[0].setValue(1)
-    palette.rgb_spins[1].setValue(2)
-    palette.rgb_spins[2].setValue(3)
+    palette._aplicar_color([1, 2, 3])
     window.level_editor._sincronizar_bloques_paleta()
     assert window.level_editor.bloques[palette.slot]["color"] == [1, 2, 3]
 
@@ -405,31 +402,118 @@ def test_sin_config_abre_nivel_mas_reciente(qapp):
     assert restored.level_editor.nombre_nivel == "reciente"
 
 
-def test_elegir_primera_pantalla_guarda(qapp, monkeypatch):
-    main.NIVELES_DIR.mkdir()
-    (main.NIVELES_DIR / "screen00.json").write_text("{}", encoding="utf-8")
-    widget = main.LevelEditorWidget()
+def test_personaje_principal_se_guarda_en_proyecto(qapp, monkeypatch):
+    window = MainWindow()
+    nombres = list(window.palette_editor.bloques.keys())
+    assert nombres
+    elegido = nombres[0]
     monkeypatch.setattr(
         main.QInputDialog,
         "getItem",
-        lambda *args, **kwargs: ("screen00", True),
+        lambda *args, **kwargs: (elegido, True),
     )
 
-    widget.elegir_primera_pantalla()
+    window.elegir_personaje_principal()
 
-    assert widget.primera_pantalla == "screen00"
-    assert widget.primera_pantalla_label.text() == "screen00"
-    assert main.cargar_primera_pantalla() == "screen00"
     datos = json.loads(main.PROYECTO_FILE.read_text(encoding="utf-8"))
-    assert datos["primera_pantalla"] == "screen00"
+    assert datos["personaje_principal"] == elegido
+    assert window.palette_editor.bloques[elegido]["tipo"] == "Player One"
 
 
-def test_ventana_carga_primera_pantalla(qapp):
-    main.NIVELES_DIR.mkdir()
-    (main.NIVELES_DIR / "screen00.json").write_text("{}", encoding="utf-8")
-    main.guardar_primera_pantalla("screen00")
-
+def test_agregar_pantalla_desde_editor(qapp, monkeypatch):
     window = MainWindow()
+    editor = window.level_editor
+    monkeypatch.setattr(
+        main.QInputDialog,
+        "getText",
+        lambda *args, **kwargs: ("pantalla_nueva", True),
+    )
 
-    assert window.primera_pantalla == "screen00"
-    assert window.level_editor.primera_pantalla == "screen00"
+    editor.agregar_pantalla()
+
+    assert "pantalla_nueva" in main.listar_niveles()
+    assert editor.nombre_nivel == "pantalla_nueva"
+
+
+def test_solo_un_player_one_por_nivel(qapp):
+    window = MainWindow()
+    palette = window.palette_editor
+    palette.slot = list(palette.bloques.keys())[0]
+    palette._cargar_slot()
+    palette.tipo_selector.setCurrentText("Player One")
+
+    editor = window.level_editor
+    editor._sincronizar_bloques_paleta()
+    editor._seleccionar_slot(0)
+
+    editor.canvas._pintar(QPoint(0, 0), False)
+    assert editor.matriz[0][0] == 0
+
+    editor.canvas._pintar(QPoint(main.TAM_BLOQUE, 0), False)
+    assert editor.matriz[0][0] == main.VACIO
+    assert editor.matriz[0][1] == 0
+
+
+def test_nivel_desplegable_y_preview_bloque(qapp):
+    window = MainWindow()
+    editor = window.level_editor
+    assert editor.slot_selector.count() == len(main.CLAVES_BLOQUE)
+
+    editor._seleccionar_slot(3)
+    clave = main.CLAVES_BLOQUE[3]
+    assert editor.slot_selector.currentIndex() == 3
+    assert editor.bloque_preview.text() == editor.bloques[clave]["letra"]
+
+
+def test_cargar_proyecto_desde_archivo(qapp, monkeypatch, tmp_path):
+    window = MainWindow()
+    editor = window.level_editor
+    vacia = [[main.VACIO for _ in range(main.COLS)] for _ in range(main.FILAS)]
+    main_capa = [[main.VACIO for _ in range(main.COLS)] for _ in range(main.FILAS)]
+    main_capa[0][0] = 0
+    proyecto = tmp_path / "otro_proyecto.json"
+    proyecto.write_text(
+        json.dumps(
+            {
+                "bloques": {
+                    "Jugador": {
+                        "letra": "J",
+                        "color": [1, 2, 3],
+                        "tipo": "Player One",
+                        "colisionable": True,
+                        "imagen": "",
+                        "descripcion": "",
+                        "redimensionar": False,
+                    }
+                },
+                "pantallas": [
+                    {
+                        "nombre": "nueva",
+                        "capas": {
+                            "background": vacia,
+                            "main": main_capa,
+                            "foreground": vacia,
+                        },
+                        "conexiones": {},
+                        "fondo": [1, 2, 3],
+                    }
+                ],
+                "personaje_principal": "Jugador",
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(main, "PROYECTO_FILE", tmp_path / "proyecto_original.json")
+    monkeypatch.setattr(
+        main.QFileDialog,
+        "getOpenFileName",
+        lambda *args, **kwargs: (str(proyecto), ""),
+    )
+
+    editor.abrir()
+
+    assert main.PROYECTO_FILE == proyecto
+    assert editor.nombre_nivel == "nueva"
+    assert editor.matriz[0][0] == 0
+    assert "Jugador" in window.palette_editor.bloques
+    assert window.tabs.tabText(window.tabs.indexOf(editor)) == proyecto.name

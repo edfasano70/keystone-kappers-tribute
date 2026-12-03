@@ -93,41 +93,95 @@ def _a_bool(valor) -> bool:
     return bool(valor)
 
 
-def _normalizar_bloque(clave: str, datos, indice: int) -> dict:
+def _leer_json(ruta: Path):
+    try:
+        with open(ruta, encoding="utf-8") as archivo:
+            return json.load(archivo)
+    except (FileNotFoundError, json.JSONDecodeError):
+        return None
+
+
+def _normalizar_bloque(clave: str, datos) -> dict:
     if not isinstance(datos, dict):
         datos = {}
-    letra = str(datos.get("letra", clave))[:1] or clave
-    color = datos.get("color", PALETA_RETRO[indice])
+    letra = str(datos.get("letra", clave)).strip() or clave
+    color = datos.get("color", [150, 150, 150])
     if not isinstance(color, (list, tuple)) or len(color) < 3:
-        color = PALETA_RETRO[indice]
+        color = [150, 150, 150]
     try:
         color = tuple(max(0, min(255, int(canal))) for canal in list(color)[:3])
     except (TypeError, ValueError):
-        color = PALETA_RETRO[indice]
+        color = (150, 150, 150)
     imagen = datos.get("imagen", "")
     if not isinstance(imagen, str):
         imagen = ""
+    tipo = datos.get("tipo", "")
+    if not isinstance(tipo, str):
+        tipo = ""
     return {
         "letra": letra,
         "color": color,
+        "tipo": tipo,
         "colisionable": _a_bool(datos.get("colisionable", False)),
         "imagen": imagen,
         "redimensionar": _a_bool(datos.get("redimensionar", False)),
     }
 
 
+def _ordenar_claves_bloques(bloques: dict[str, dict]) -> list[str]:
+    hexset = set("0123456789ABCDEF")
+    if bloques and all(len(clave) == 1 and clave in hexset for clave in bloques):
+        for clave in "0123456789ABCDEF":
+            bloques.setdefault(clave, _normalizar_bloque(clave, {}))
+        return list("0123456789ABCDEF")
+    return list(bloques.keys())
+
+
+def _resolver_claves_especiales(bloques: dict[str, dict]) -> None:
+    global CLAVE_PELOTA, CLAVE_BIPLANO, CLAVE_RADIO, CLAVES_RECOGIBLES, CLAVE_FINISH
+
+    def buscar(palabras: tuple[str, ...], imagenes: tuple[str, ...] = ()) -> str:
+        for clave, bloque in bloques.items():
+            descripcion = str(bloque.get("descripcion", "")).lower()
+            imagen = str(bloque.get("imagen", "")).lower().replace("\\", "/")
+            if any(palabra in descripcion for palabra in palabras) or any(
+                imagen.endswith(sufijo) for sufijo in imagenes
+            ):
+                return clave
+        return ""
+
+    claves = list(CLAVES_BLOQUE)
+
+    def por_indice(indice: int) -> str:
+        return claves[indice] if 0 <= indice < len(claves) else ""
+
+    CLAVE_PELOTA = buscar(("pelota", "ball"), ("ball.gif",)) or por_indice(2)
+    CLAVE_BIPLANO = buscar(("biplano", "plane"), ("biplane.gif",)) or por_indice(8)
+    CLAVE_RADIO = buscar(("radio",), ("radio.gif",)) or por_indice(11)
+    suitcase = buscar(("suitcase", "maleta"), ("suitcase.gif",)) or por_indice(9)
+    bolsa = buscar(("bag of gold", "bolsa", "gold", "oro"), ("bagofgold.gif",)) or por_indice(10)
+    CLAVES_RECOGIBLES = tuple(clave for clave in (suitcase, bolsa, CLAVE_RADIO) if clave)
+    CLAVE_FINISH = buscar(("finish", "meta", "final"), ("block_red.gif",)) or por_indice(14)
+
+
 def cargar_bloques() -> dict[str, dict]:
-    try:
-        with open(BLOQUES_FILE, encoding="utf-8") as archivo:
-            datos = json.load(archivo)
-    except (FileNotFoundError, json.JSONDecodeError):
-        datos = {}
-    if not isinstance(datos, dict):
-        datos = {}
-    return {
-        clave: _normalizar_bloque(clave, datos.get(clave, {}), indice)
-        for indice, clave in enumerate(CLAVES_BLOQUE)
+    datos = _leer_json(PROYECTO_FILE)
+    bloques_raw = datos.get("bloques") if isinstance(datos, dict) else None
+    if not isinstance(bloques_raw, dict):
+        bloques_raw = _leer_json(BLOQUES_FILE)
+    if not isinstance(bloques_raw, dict):
+        bloques_raw = {}
+    bloques = {
+        str(clave): _normalizar_bloque(str(clave), valor)
+        for clave, valor in bloques_raw.items()
+        if isinstance(valor, dict)
     }
+    if not bloques:
+        bloques = {clave: _normalizar_bloque(clave, {}) for clave in "0123456789ABCDEF"}
+    global CLAVES_BLOQUE
+    CLAVES_BLOQUE = _ordenar_claves_bloques(bloques)
+    _resolver_claves_especiales(bloques)
+    return bloques
 
 
 def _matriz_vacia() -> list[list[int]]:
@@ -141,7 +195,7 @@ def _matriz_valida(matriz) -> bool:
         if not isinstance(fila, list) or len(fila) != COLS:
             return False
         for valor in fila:
-            if not isinstance(valor, int) or not (VACIO <= valor < len(CLAVES_BLOQUE)):
+            if not isinstance(valor, int) or not (VACIO <= valor < max(len(CLAVES_BLOQUE), 16)):
                 return False
     return True
 
@@ -205,43 +259,63 @@ def cargar_nivel(nombre: str) -> dict:
         return _nivel_vacio()
     if set(nombre) & {"/", "\\"}:
         return _nivel_vacio()
-    ruta = NIVELES_DIR / f"{nombre}.json"
-    try:
-        with open(ruta, encoding="utf-8") as archivo:
-            datos = json.load(archivo)
-    except (FileNotFoundError, json.JSONDecodeError):
+    datos = _leer_json(PROYECTO_FILE)
+    pantallas = datos.get("pantallas") if isinstance(datos, dict) else None
+    pantalla = None
+    if isinstance(pantallas, list):
+        for candidata in pantallas:
+            if isinstance(candidata, dict) and candidata.get("nombre") == nombre:
+                pantalla = candidata
+                break
+    if pantalla is None:
+        pantalla = _leer_json(NIVELES_DIR / f"{nombre}.json")
+    if not isinstance(pantalla, dict):
         return _nivel_vacio()
-    capas = _normalizar_capas(datos)
-    conexiones = _normalizar_conexiones(
-        datos.get("conexiones") if isinstance(datos, dict) else None
-    )
-    fondo = _normalizar_color_fondo(datos.get("fondo") if isinstance(datos, dict) else None)
+    capas = _normalizar_capas(pantalla)
+    conexiones = _normalizar_conexiones(pantalla.get("conexiones"))
+    fondo = _normalizar_color_fondo(pantalla.get("fondo"))
     return {"capas": capas, "conexiones": conexiones, "fondo": fondo}
 
 
 def listar_niveles() -> list[str]:
-    if not NIVELES_DIR.is_dir():
-        return []
-    return sorted(ruta.stem for ruta in NIVELES_DIR.glob("*.json") if ruta.is_file())
+    datos = _leer_json(PROYECTO_FILE)
+    pantallas = datos.get("pantallas") if isinstance(datos, dict) else None
+    if isinstance(pantallas, list):
+        nombres = [
+            candidata.get("nombre")
+            for candidata in pantallas
+            if isinstance(candidata, dict) and candidata.get("nombre")
+        ]
+        if nombres:
+            return nombres
+    if NIVELES_DIR.is_dir():
+        return sorted(ruta.stem for ruta in NIVELES_DIR.glob("*.json") if ruta.is_file())
+    return []
+
+
+def pantalla_inicial() -> str:
+    """Pantalla que contiene el bloque de tipo 'Player One'."""
+    bloques = cargar_bloques()
+    jugador = next(
+        (clave for clave, bloque in bloques.items() if bloque.get("tipo") == "Player One"),
+        "",
+    )
+    nombres = listar_niveles()
+    if jugador and jugador in CLAVES_BLOQUE:
+        indice = CLAVES_BLOQUE.index(jugador)
+        for nombre in nombres:
+            nivel = cargar_nivel(nombre)
+            for capa in CAPAS_NIVEL:
+                for fila in nivel["capas"][capa]:
+                    if indice in fila:
+                        return nombre
+    if NIVEL_INICIAL in nombres:
+        return NIVEL_INICIAL
+    return nombres[0] if nombres else NIVEL_INICIAL
 
 
 def cargar_primera_pantalla() -> str:
-    try:
-        with open(PROYECTO_FILE, encoding="utf-8") as archivo:
-            datos = json.load(archivo)
-    except (FileNotFoundError, json.JSONDecodeError):
-        return NIVEL_INICIAL
-    if not isinstance(datos, dict):
-        return NIVEL_INICIAL
-    nombre = datos.get("primera_pantalla", "")
-    if not isinstance(nombre, str):
-        return NIVEL_INICIAL
-    nombre = nombre.strip()
-    if not nombre or nombre.startswith(".") or set(nombre) & {"/", "\\"}:
-        return NIVEL_INICIAL
-    if not (NIVELES_DIR / f"{nombre}.json").is_file():
-        return NIVEL_INICIAL
-    return nombre
+    return pantalla_inicial()
 
 
 def _ruta_imagen(valor: str) -> Path | None:
@@ -351,7 +425,9 @@ class Juego:
         self.y = 0
         self._buscar_jugador()
         if not self.clave_jugador:
-            raise SystemExit(f'El nivel "{nombre_nivel}" no contiene ningún bloque con letra K.')
+            raise SystemExit(
+                f'El nivel "{nombre_nivel}" no contiene ningún bloque de tipo "Player One".'
+            )
         self.velocidad_y = 0.0
         self.acumulado_x = 0.0
         self.acumulado_y = 0.0
@@ -459,7 +535,7 @@ class Juego:
                     if valor == VACIO:
                         continue
                     clave = CLAVES_BLOQUE[valor]
-                    if str(self.bloques[clave]["letra"]).upper() == "K":
+                    if self._es_jugador(clave):
                         matriz[fila][col] = VACIO
                         return col * TAM_BLOQUE, fila * TAM_BLOQUE
         return None
@@ -509,7 +585,7 @@ class Juego:
                             )
                         )
                         matriz[fila][col] = VACIO
-                    elif valor == VALOR_PELOTA:
+                    elif clave == CLAVE_PELOTA:
                         pelotas.append(
                             Pelota(
                                 x=float(col * TAM_BLOQUE),
@@ -579,6 +655,10 @@ class Juego:
         self._actualizar_mascara_moviles()
         pygame.display.set_caption(f"Keystone Kappers - {self.nombre_nivel}")
 
+    def _es_jugador(self, clave: str) -> bool:
+        bloque = self.bloques.get(clave)
+        return bool(bloque and bloque.get("tipo") == "Player One")
+
     def _buscar_jugador(self) -> None:
         for capa in ("main", "foreground", "background"):
             matriz = self.capas[capa]
@@ -588,8 +668,7 @@ class Juego:
                     if valor == VACIO:
                         continue
                     clave = CLAVES_BLOQUE[valor]
-                    bloque = self.bloques[clave]
-                    if str(bloque["letra"]).upper() == "K":
+                    if self._es_jugador(clave):
                         self.clave_jugador = clave
                         matriz[fila][col] = VACIO
                         self.x = col * TAM_BLOQUE
@@ -1356,7 +1435,9 @@ class Juego:
                 offset_x, offset_y = self.offset_pelota
                 superficie.blit(self.superficie_pelota, (x + offset_x, y + offset_y))
                 continue
-            bloque = self.bloques[CLAVE_PELOTA]
+            bloque = self.bloques.get(CLAVE_PELOTA)
+            if bloque is None:
+                continue
             rect = pygame.Rect(x, y, TAM_BLOQUE, TAM_BLOQUE)
             pygame.draw.rect(superficie, bloque["color"], rect)
 
