@@ -279,6 +279,59 @@ def test_bloque_gif_animado_avanza(pygame_display, monkeypatch, tmp_path):
     assert partida.tiempo_detenido == juego.TIEMPO_DETENIDO
 
 
+def test_tile_estatico_gif_animado_se_dibuja(pygame_display, monkeypatch, tmp_path):
+    k_gif = _crear_gif(tmp_path / "k.gif", tamano=(32, 64))
+    escalera = _crear_gif(tmp_path / "stairs.gif", tamano=(32, 32))
+    bloques = {
+        "1": {
+            "letra": "K",
+            "tipo": "Player One",
+            "color": [255, 0, 0],
+            "imagen": str(k_gif),
+            "redimensionar": False,
+            "colisionable": True,
+        },
+        "5": {
+            "letra": "S",
+            "color": [0, 255, 0],
+            "imagen": str(escalera),
+            "redimensionar": False,
+            "colisionable": True,
+        },
+    }
+    _escribir_proyecto(bloques)
+
+    matriz = [[VACIO for _ in range(COLS)] for _ in range(FILAS)]
+    matriz[0][0] = 1
+    matriz[5][5] = 5
+    niveles = tmp_path / "niveles"
+    niveles.mkdir()
+    _escribir_nivel(niveles / "test.json", matriz)
+
+    monkeypatch.setattr(juego, "NIVELES_DIR", niveles)
+    monkeypatch.setattr(juego, "SPRITE_REPOSO", k_gif)
+    monkeypatch.setattr(juego, "SPRITE_CARRERA", k_gif)
+    monkeypatch.setattr(juego, "SPRITE_SALTO", k_gif)
+    monkeypatch.setattr(juego, "SONIDOS_DIR", tmp_path / "sounds")
+
+    partida = juego.Juego("test")
+    assert "5" in partida.animaciones_bloques
+
+    superficie = pygame.Surface((juego.ANCHO, juego.ALTO), pygame.SRCALPHA)
+    centro = (5 * juego.TAM_BLOQUE + 16, 5 * juego.TAM_BLOQUE + 16)
+    partida.indices_animacion["5"] = 0
+    partida._dibujar_tiles_animados(superficie, "main")
+    color_0 = superficie.get_at(centro)
+    superficie.fill((0, 0, 0, 0))
+    partida.indices_animacion["5"] = 1
+    partida._dibujar_tiles_animados(superficie, "main")
+    color_1 = superficie.get_at(centro)
+
+    assert color_0.a > 0
+    assert color_1.a > 0
+    assert color_0 != color_1
+
+
 def test_recogibles_caen_y_se_recogen(pygame_display, monkeypatch, tmp_path):
     k_gif = _crear_gif(tmp_path / "k.gif", tamano=(32, 64))
     floor = _crear_gif(tmp_path / "floor.gif", tamano=(32, 32), frames=1)

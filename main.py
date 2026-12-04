@@ -1059,6 +1059,8 @@ class Juego:
                     continue
                 rect = pygame.Rect(col * TAM_BLOQUE, fila * TAM_BLOQUE, TAM_BLOQUE, TAM_BLOQUE)
                 clave = CLAVES_BLOQUE[valor]
+                if clave in self.animaciones_bloques:
+                    continue
                 bloque = self.bloques[clave]
                 preparada = self._superficie_bloque(clave)
                 if preparada is not None:
@@ -1068,6 +1070,27 @@ class Juego:
                 pygame.draw.rect(superficie, bloque["color"], rect)
         for imagen, x, y in imagenes:
             superficie.blit(imagen, (x, y))
+
+    def _dibujar_tiles_animados(self, superficie: pygame.Surface, capa: str) -> None:
+        if not self.animaciones_bloques:
+            return
+        matriz = self.capas[capa]
+        for fila in range(FILAS):
+            for col in range(COLS):
+                valor = matriz[fila][col]
+                if valor == VACIO:
+                    continue
+                clave = CLAVES_BLOQUE[valor]
+                if clave not in self.animaciones_bloques:
+                    continue
+                preparada = self._superficie_bloque(clave)
+                if preparada is None:
+                    continue
+                imagen, offset = preparada
+                superficie.blit(
+                    imagen,
+                    (col * TAM_BLOQUE + offset[0], fila * TAM_BLOQUE + offset[1]),
+                )
 
     def _dibujar_dinamicos(self, superficie: pygame.Surface, capa: str) -> None:
         for movil in self.bloques_moviles:
@@ -1555,12 +1578,15 @@ class Juego:
 
     def _dibujar(self) -> None:
         self.superficie_juego.blit(self.fondo, (0, 0))
+        self._dibujar_tiles_animados(self.superficie_juego, "background")
         self._dibujar_dinamicos(self.superficie_juego, "background")
         self.superficie_juego.blit(self.capa_main, (0, 0))
+        self._dibujar_tiles_animados(self.superficie_juego, "main")
         self._dibujar_dinamicos(self.superficie_juego, "main")
         self._dibujar_pelotas(self.superficie_juego)
         self._dibujar_jugador(self.superficie_juego)
         self.superficie_juego.blit(self.frente, (0, 0))
+        self._dibujar_tiles_animados(self.superficie_juego, "foreground")
         self._dibujar_dinamicos(self.superficie_juego, "foreground")
         self._dibujar_cronometro(self.superficie_juego)
         self._dibujar_puntuacion(self.superficie_juego)

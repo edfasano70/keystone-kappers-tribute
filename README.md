@@ -7,11 +7,11 @@ Editor de niveles en PyQt6 y juego en pygame para Keystone Kappers Tribute.
 ### Juego
 ![Juego](docs/juego.png)
 
-### Paleta de bloques
-![Pestaña Paleta](docs/paleta.png)
+### Editor de bloques (ventana emergente)
+![Editor de bloques](docs/paleta.png)
 
 ### Editor de niveles
-![Pestaña Nivel](docs/nivel.png)
+![Editor de niveles](docs/nivel.png)
 
 ### Vista previa del nivel
 ![Vista previa del nivel](docs/vista_previa.png)
@@ -21,13 +21,13 @@ Editor de niveles en PyQt6 y juego en pygame para Keystone Kappers Tribute.
 ```
 main.py            # juego pygame
 main_editor.py     # editor PyQt6
+assets/fonts/      # fuente PressStart2P del HUD y la ayuda
 assets/sounds/     # efectos de sonido (jump, step, take, loose)
-assets/sprites/    # sprites del juego (K, pelota, suelo, ciudad...)
+assets/sprites/    # sprites del juego (K, pelota, suelo, ciudad, escaleras...)
 proyecto.json      # proyecto completo: bloques, pantallas y personaje principal
-niveles/           # pantallas guardadas como <nombre>.json
+niveles/           # espejo de cada pantalla como <nombre>.json
 icon.png           # icono de la app
 resources/         # iconos SVG del editor
-src/               # reservado para futuros módulos
 tests/             # pytest
 docs/              # capturas del README
 pyproject.toml     # metadatos, dependencias y configuración de ruff/pytest
@@ -52,21 +52,15 @@ python3 main_editor.py   # editor de niveles
 python3 main.py          # juego
 ```
 
-El juego carga la pantalla indicada en `proyecto.json` (`primera_pantalla`). Si el archivo
-no existe, la pantalla no es válida o el nivel no está guardado, usa `nivel1` (que debe
-existir). También acepta otra pantalla por línea de comandos:
+El juego arranca en la pantalla que contiene el bloque de tipo `Player One`. Si no la
+encuentra, usa `nivel1` y, si tampoco existe, la primera pantalla disponible. También
+acepta otra pantalla por línea de comandos:
 
 ```bash
 python3 main.py nombre_del_nivel
 ```
 
-La primera pantalla actual es `screen00`:
-
-```json
-{
-  "primera_pantalla": "screen00"
-}
-```
+La pantalla inicial de este proyecto es `screen00`.
 
 ### Controles del juego
 
@@ -75,7 +69,7 @@ La primera pantalla actual es `screen00`:
 - `↓`: en el suelo, agacharse; en el aire, caída rápida.
 - `F1` / `H`: mostrar u ocultar la ayuda (pausa el juego).
 - `F11`: alternar pantalla completa.
-- `F2`: reiniciar la partida desde la primera pantalla.
+- `F2`: reiniciar la partida desde la pantalla inicial.
 - `Esc`: cerrar la ayuda o salir.
 
 La ventana es redimensionable y se puede maximizar. El juego se renderiza a 640×480 y se
@@ -90,9 +84,9 @@ escala manteniendo la proporción 4:3 con letterboxing.
 - Con `↓` en el suelo K se agacha usando `k_down.gif`, dibujado a 32x64, y puede
   desplazarse agachado; su altura de colisión se reduce a 32 px. Al soltar `↓` se levanta
   si hay espacio.
-- Los bloques con GIF animado, como el biplano, reproducen sus frames en el juego.
-  En los bloques estáticos la colisión usa el primer frame; la miniatura y la vista previa
-  del editor muestran también el primer frame.
+- Los bloques con GIF multi-frame reproducen sus frames en el juego, tanto si son
+  entidades dinámicas como si están fijos en una capa. La colisión usa el primer frame;
+  la miniatura y la vista previa del editor muestran también el primer frame.
 - El biplano se desplaza de izquierda a derecha a 200 px/s y, al salir por la derecha,
   reaparece por la izquierda. Su máscara de colisión sigue el movimiento y la animación.
 - La bolsa de oro (bloque `A`) y la maleta (bloque `9`) caen por gravedad y se detienen
@@ -116,37 +110,48 @@ escala manteniendo la proporción 4:3 con letterboxing.
 - La pelota rebota en el suelo, se desplaza lateralmente y hace wrap horizontal.
 - Si K toca la pelota o un biplano, el objeto desaparece, suena `loose.wav` y K queda
   sin control durante 3 segundos, pero sigue cayendo por gravedad.
-- Si K sale por un lado y ese lado tiene una pantalla conectada, cambia a ella
-  conservando la altura y la velocidad; si no hay conexión, el borde actúa como pared.
-  Las pantallas de destino no necesitan tener otro bloque K.
+- Si K sale por un lado y ese lado tiene una pantalla conectada, cambia a ella. Las
+  transiciones horizontales conservan la altura y la velocidad vertical; las verticales
+  reinician la velocidad vertical para que el salto sea consistente. Si no hay conexión,
+  el borde actúa como pared.
+- Las pantallas de destino no necesitan tener otro bloque K: se conserva el estado de K.
 - Cada nivel usa su propio color de fondo (`fondo` en el JSON); si no existe, se usa el
   verde lima inicial `[50, 205, 50]`.
 
 ### Pantallas conectadas
 
-El proyecto incluye las pantallas `screen00`, `screen01` y `screen02`, conectadas así:
+El proyecto incluye las pantallas `screen00` a `screen04`, conectadas horizontalmente:
 
 | Pantalla | Conexión izquierda | Conexión derecha |
 | --- | --- | --- |
 | `screen00` | `screen01` | — |
 | `screen01` | `screen02` | `screen00` |
-| `screen02` | — | `screen01` |
+| `screen02` | `screen03` | `screen01` |
+| `screen03` | `screen04` | `screen02` |
+| `screen04` | — | `screen03` |
 
 Cuando K cruza un borde, entra por el lado opuesto de la pantalla conectada. Las pantallas
 de destino pueden omitir el bloque K: se conserva el estado de K (posición, velocidad,
-dirección y sprite). Si no hay conexión, el borde funciona como pared.
+dirección y sprite).
 
 ## Editor
 
-### Paleta
+La ventana principal abre directamente el editor de niveles; no hay pestañas y el nombre
+del proyecto activo aparece en la barra de título.
 
-Edita nombre, letra, color, tipo (`Sprite`, `Platform`, `Decorative`, etc.), colisionable,
-descripción e imagen (`.png`, `.gif`, `.jpeg`) de bloques ilimitados en
-`proyecto.json["bloques"]`. La vista previa muestra el color + letra y, aparte, una
-miniatura de la imagen. La casilla **Redimensionar imagen a
-32x32** ajusta la miniatura al tamaño de tile.
+### Bloques (ventana emergente)
 
-### Nivel
+El botón **Abrir editor de bloques** abre el editor de bloques en una ventana aparte. Allí
+se editan bloques ilimitados en `proyecto.json["bloques"]`: nombre, letra, color, tipo
+(`Sprite`, `Platform`, `Decorative`, etc.), colisionable, descripción e imagen
+(`.png`, `.gif`, `.jpeg`). La vista previa muestra el color + letra y, aparte, una
+miniatura de la imagen. La casilla **Redimensionar imagen a 32x32** ajusta la miniatura al
+tamaño de tile.
+
+Solo puede existir un bloque de tipo `Player One` en todo el proyecto. Se elige desde
+**Configuración → Personaje principal**.
+
+### Niveles
 
 Cada nivel tiene cuatro capas, dibujadas en este orden:
 
@@ -164,9 +169,15 @@ los elementos de la capa activa:
   cuadros para representar las zonas transparentes. Clic izquierdo pinta y clic derecho
   borra en la capa seleccionada.
 
-**Limpiar** vacía la capa activa; si está seleccionado Fondo, restablece el color inicial.
+Las pantallas se añaden o eliminan con **Añadir** y **Eliminar** junto al selector de
+pantalla.
 
-Cada nivel se guarda con un nombre en `niveles/<nombre>.json`:
+Las **Conexiones** se eligen con desplegables dispuestos en cruz alrededor de una
+miniatura de la pantalla actual. La primera opción es **None** (sin conexión); el resto
+son las pantallas guardadas.
+
+Cada pantalla se guarda en `proyecto.json["pantallas"]` y se espeja en
+`niveles/<nombre>.json`:
 
 ```json
 {
@@ -192,20 +203,18 @@ Cada nivel se guarda con un nombre en `niveles/<nombre>.json`:
 - Si una imagen supera 32×32 y no está marcada como redimensionable, se dibuja a tamaño
   original desde la esquina superior izquierda del bloque.
 - El juego dibuja Fondo → Background → Main → K/pelota → Foreground.
-- Usa **Guardar**, **Guardar como** y **Abrir** para gestionar los niveles.
-- **Primera pantalla** abre un selector de niveles y guarda la elección en `proyecto.json`;
-  el juego la usa al arrancar sin argumentos.
-- Las **Conexiones** (`izquierda`, `derecha`, `arriba`, `abajo`) indican a qué pantalla
-  se pasa al salir por ese lado; si están vacías, el juego mantiene a K en la pantalla.
+- `Archivo` ofrece **Cargar nivel** (elige otro archivo de proyecto), **Guardar nivel**,
+  **Guardar nivel como** y **Salir**.
 - El lienzo de edición muestra solo la capa activa y las letras de sus bloques.
 - La **Vista previa** y el juego componen todas las capas en orden.
 
 ## Persistencia
 
-- `config.xml` (ignorado por git): geometría de la ventana, tema oscuro, último directorio
-  de imágenes y último nivel abierto.
+- `config.xml` (ignorado por git): geometría de la ventana, tema oscuro, último
+  directorio de imágenes, último directorio de proyectos y última pantalla abierta.
 - `proyecto.json`: proyecto completo: bloques, pantallas y personaje principal.
-- `niveles/<nombre>.json`: capas de tiles, conexiones y color de fondo de cada pantalla.
+- `niveles/<nombre>.json`: espejo de las capas de tiles, conexiones y color de fondo de
+  cada pantalla.
 
 ## Test / Lint
 
