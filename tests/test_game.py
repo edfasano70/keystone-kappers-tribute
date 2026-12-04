@@ -28,6 +28,13 @@ def pygame_display():
     pygame.quit()
 
 
+def _escribir_proyecto(bloques):
+    juego.PROYECTO_FILE.write_text(
+        json.dumps({"bloques": bloques, "pantallas": [], "personaje_principal": ""}),
+        encoding="utf-8",
+    )
+
+
 def _crear_gif(ruta, tamano=(32, 64), frames=2):
     imagenes = [Image.new("RGBA", tamano, (255, indice * 80, 0, 255)) for indice in range(frames)]
     imagenes[0].save(
@@ -79,8 +86,7 @@ def test_jugador_32x64_usa_mascara_nativa(pygame_display, monkeypatch, tmp_path)
             "colisionable": True,
         }
     }
-    bloques_file = tmp_path / "bloques.json"
-    bloques_file.write_text(json.dumps(bloques), encoding="utf-8")
+    _escribir_proyecto(bloques)
 
     matrices = [[VACIO for _ in range(COLS)] for _ in range(FILAS)]
     matrices[0][0] = 1
@@ -88,7 +94,6 @@ def test_jugador_32x64_usa_mascara_nativa(pygame_display, monkeypatch, tmp_path)
     niveles.mkdir()
     _escribir_nivel(niveles / "test.json", matrices)
 
-    monkeypatch.setattr(juego, "BLOQUES_FILE", bloques_file)
     monkeypatch.setattr(juego, "NIVELES_DIR", niveles)
     monkeypatch.setattr(juego, "SPRITE_REPOSO", gif)
     monkeypatch.setattr(juego, "SPRITE_CARRERA", gif)
@@ -162,8 +167,7 @@ def test_cambio_de_pantalla_por_conexion(pygame_display, monkeypatch, tmp_path):
             "colisionable": True,
         }
     }
-    bloques_file = tmp_path / "bloques.json"
-    bloques_file.write_text(json.dumps(bloques), encoding="utf-8")
+    _escribir_proyecto(bloques)
 
     origen = [[VACIO for _ in range(COLS)] for _ in range(FILAS)]
     origen[0][0] = 1
@@ -183,7 +187,6 @@ def test_cambio_de_pantalla_por_conexion(pygame_display, monkeypatch, tmp_path):
         conexiones={"derecha": "origen"},
     )
 
-    monkeypatch.setattr(juego, "BLOQUES_FILE", bloques_file)
     monkeypatch.setattr(juego, "NIVELES_DIR", niveles)
     monkeypatch.setattr(juego, "SPRITE_REPOSO", gif)
     monkeypatch.setattr(juego, "SPRITE_CARRERA", gif)
@@ -227,8 +230,7 @@ def test_bloque_gif_animado_avanza(pygame_display, monkeypatch, tmp_path):
             "colisionable": True,
         },
     }
-    bloques_file = tmp_path / "bloques.json"
-    bloques_file.write_text(json.dumps(bloques), encoding="utf-8")
+    _escribir_proyecto(bloques)
 
     matriz = [[VACIO for _ in range(COLS)] for _ in range(FILAS)]
     matriz[0][0] = 1
@@ -237,7 +239,6 @@ def test_bloque_gif_animado_avanza(pygame_display, monkeypatch, tmp_path):
     niveles.mkdir()
     _escribir_nivel(niveles / "test.json", matriz)
 
-    monkeypatch.setattr(juego, "BLOQUES_FILE", bloques_file)
     monkeypatch.setattr(juego, "NIVELES_DIR", niveles)
     monkeypatch.setattr(juego, "SPRITE_REPOSO", k_gif)
     monkeypatch.setattr(juego, "SPRITE_CARRERA", k_gif)
@@ -314,8 +315,7 @@ def test_recogibles_caen_y_se_recogen(pygame_display, monkeypatch, tmp_path):
             "colisionable": False,
         },
     }
-    bloques_file = tmp_path / "bloques.json"
-    bloques_file.write_text(json.dumps(bloques), encoding="utf-8")
+    _escribir_proyecto(bloques)
 
     matriz = [[VACIO for _ in range(COLS)] for _ in range(FILAS)]
     matriz[0][0] = 1
@@ -326,7 +326,6 @@ def test_recogibles_caen_y_se_recogen(pygame_display, monkeypatch, tmp_path):
     niveles.mkdir()
     _escribir_nivel(niveles / "test.json", matriz)
 
-    monkeypatch.setattr(juego, "BLOQUES_FILE", bloques_file)
     monkeypatch.setattr(juego, "NIVELES_DIR", niveles)
     monkeypatch.setattr(juego, "SPRITE_REPOSO", k_gif)
     monkeypatch.setattr(juego, "SPRITE_CARRERA", k_gif)
@@ -384,8 +383,7 @@ def test_radio_suena_loose_y_detiene_k(pygame_display, monkeypatch, tmp_path):
             "colisionable": True,
         },
     }
-    bloques_file = tmp_path / "bloques.json"
-    bloques_file.write_text(json.dumps(bloques), encoding="utf-8")
+    _escribir_proyecto(bloques)
 
     matriz = [[VACIO for _ in range(COLS)] for _ in range(FILAS)]
     matriz[0][0] = 1
@@ -394,7 +392,6 @@ def test_radio_suena_loose_y_detiene_k(pygame_display, monkeypatch, tmp_path):
     niveles.mkdir()
     _escribir_nivel(niveles / "test.json", matriz)
 
-    monkeypatch.setattr(juego, "BLOQUES_FILE", bloques_file)
     monkeypatch.setattr(juego, "NIVELES_DIR", niveles)
     monkeypatch.setattr(juego, "SPRITE_REPOSO", k_gif)
     monkeypatch.setattr(juego, "SPRITE_CARRERA", k_gif)
@@ -445,8 +442,7 @@ def test_pelota_desaparece_y_aturde(pygame_display, monkeypatch, tmp_path):
             "colisionable": True,
         },
     }
-    bloques_file = tmp_path / "bloques.json"
-    bloques_file.write_text(json.dumps(bloques), encoding="utf-8")
+    _escribir_proyecto(bloques)
 
     matriz = [[VACIO for _ in range(COLS)] for _ in range(FILAS)]
     matriz[0][0] = 1
@@ -455,7 +451,6 @@ def test_pelota_desaparece_y_aturde(pygame_display, monkeypatch, tmp_path):
     niveles.mkdir()
     _escribir_nivel(niveles / "test.json", matriz)
 
-    monkeypatch.setattr(juego, "BLOQUES_FILE", bloques_file)
     monkeypatch.setattr(juego, "NIVELES_DIR", niveles)
     monkeypatch.setattr(juego, "SPRITE_REPOSO", k_gif)
     monkeypatch.setattr(juego, "SPRITE_CARRERA", k_gif)
@@ -497,8 +492,7 @@ def test_k_se_agacha_y_se_levanta(pygame_display, monkeypatch, tmp_path):
             "colisionable": True,
         },
     }
-    bloques_file = tmp_path / "bloques.json"
-    bloques_file.write_text(json.dumps(bloques), encoding="utf-8")
+    _escribir_proyecto(bloques)
 
     matriz = [[VACIO for _ in range(COLS)] for _ in range(FILAS)]
     matriz[0][0] = 1
@@ -507,7 +501,6 @@ def test_k_se_agacha_y_se_levanta(pygame_display, monkeypatch, tmp_path):
     niveles.mkdir()
     _escribir_nivel(niveles / "test.json", matriz)
 
-    monkeypatch.setattr(juego, "BLOQUES_FILE", bloques_file)
     monkeypatch.setattr(juego, "NIVELES_DIR", niveles)
     monkeypatch.setattr(juego, "SPRITE_REPOSO", k_gif)
     monkeypatch.setattr(juego, "SPRITE_CARRERA", k_gif)
@@ -547,8 +540,7 @@ def test_cronometro_regresivo_detiene_juego(pygame_display, monkeypatch, tmp_pat
             "colisionable": True,
         }
     }
-    bloques_file = tmp_path / "bloques.json"
-    bloques_file.write_text(json.dumps(bloques), encoding="utf-8")
+    _escribir_proyecto(bloques)
 
     matriz = [[VACIO for _ in range(COLS)] for _ in range(FILAS)]
     matriz[0][0] = 1
@@ -556,7 +548,6 @@ def test_cronometro_regresivo_detiene_juego(pygame_display, monkeypatch, tmp_pat
     niveles.mkdir()
     _escribir_nivel(niveles / "test.json", matriz)
 
-    monkeypatch.setattr(juego, "BLOQUES_FILE", bloques_file)
     monkeypatch.setattr(juego, "NIVELES_DIR", niveles)
     monkeypatch.setattr(juego, "SPRITE_REPOSO", k_gif)
     monkeypatch.setattr(juego, "SPRITE_CARRERA", k_gif)
@@ -572,7 +563,7 @@ def test_cronometro_regresivo_detiene_juego(pygame_display, monkeypatch, tmp_pat
     assert hud.get_bounding_rect().bottom <= juego.ALTO_FRANJA_HUD
 
     partida._actualizar(1.0)
-    assert partida.tiempo_restante == 59.0
+    assert partida.tiempo_restante == juego.TIEMPO_INICIAL - 1.0
 
     partida.tiempo_restante = 0.01
     partida._actualizar(0.02)
@@ -604,8 +595,7 @@ def test_finish_termina_nivel_y_suma_tiempo(pygame_display, monkeypatch, tmp_pat
             "colisionable": True,
         },
     }
-    bloques_file = tmp_path / "bloques.json"
-    bloques_file.write_text(json.dumps(bloques), encoding="utf-8")
+    _escribir_proyecto(bloques)
 
     matriz = [[VACIO for _ in range(COLS)] for _ in range(FILAS)]
     matriz[0][0] = 1
@@ -614,7 +604,6 @@ def test_finish_termina_nivel_y_suma_tiempo(pygame_display, monkeypatch, tmp_pat
     niveles.mkdir()
     _escribir_nivel(niveles / "test.json", matriz)
 
-    monkeypatch.setattr(juego, "BLOQUES_FILE", bloques_file)
     monkeypatch.setattr(juego, "NIVELES_DIR", niveles)
     monkeypatch.setattr(juego, "SPRITE_REPOSO", k_gif)
     monkeypatch.setattr(juego, "SPRITE_CARRERA", k_gif)
@@ -655,8 +644,7 @@ def test_estado_de_pantalla_persiste_al_volver(pygame_display, monkeypatch, tmp_
             "colisionable": True,
         },
     }
-    bloques_file = tmp_path / "bloques.json"
-    bloques_file.write_text(json.dumps(bloques), encoding="utf-8")
+    _escribir_proyecto(bloques)
 
     origen = [[VACIO for _ in range(COLS)] for _ in range(FILAS)]
     origen[0][0] = 1
@@ -677,7 +665,6 @@ def test_estado_de_pantalla_persiste_al_volver(pygame_display, monkeypatch, tmp_
         conexiones={"izquierda": "origen"},
     )
 
-    monkeypatch.setattr(juego, "BLOQUES_FILE", bloques_file)
     monkeypatch.setattr(juego, "NIVELES_DIR", niveles)
     monkeypatch.setattr(juego, "SPRITE_REPOSO", k_gif)
     monkeypatch.setattr(juego, "SPRITE_CARRERA", k_gif)
@@ -733,8 +720,7 @@ def test_objetos_dinamicos_reinician_al_entrar(pygame_display, monkeypatch, tmp_
             "colisionable": True,
         },
     }
-    bloques_file = tmp_path / "bloques.json"
-    bloques_file.write_text(json.dumps(bloques), encoding="utf-8")
+    _escribir_proyecto(bloques)
 
     origen = [[VACIO for _ in range(COLS)] for _ in range(FILAS)]
     origen[0][0] = 1
@@ -756,7 +742,6 @@ def test_objetos_dinamicos_reinician_al_entrar(pygame_display, monkeypatch, tmp_
         conexiones={"izquierda": "origen"},
     )
 
-    monkeypatch.setattr(juego, "BLOQUES_FILE", bloques_file)
     monkeypatch.setattr(juego, "NIVELES_DIR", niveles)
     monkeypatch.setattr(juego, "SPRITE_REPOSO", k_gif)
     monkeypatch.setattr(juego, "SPRITE_CARRERA", k_gif)

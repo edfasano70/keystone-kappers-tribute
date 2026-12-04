@@ -23,8 +23,7 @@ main.py            # juego pygame
 main_editor.py     # editor PyQt6
 assets/sounds/     # efectos de sonido (jump, step, take, loose)
 assets/sprites/    # sprites del juego (K, pelota, suelo, ciudad...)
-bloques.json       # paleta y configuración de los 16 bloques
-proyecto.json      # configuración global (primera pantalla)
+proyecto.json      # proyecto completo: bloques, pantallas y personaje principal
 niveles/           # pantallas guardadas como <nombre>.json
 icon.png           # icono de la app
 resources/         # iconos SVG del editor
@@ -100,7 +99,7 @@ escala manteniendo la proporción 4:3 con letterboxing.
   sobre el terreno. Si K las toca, desaparecen y suena `take.wav`.
 - El radio (bloque `B`) también cae por gravedad; al tocarlo desaparece, suena `loose.wav`
   y K queda sin control durante 3 segundos, pero sigue cayendo por gravedad.
-- Cronómetro regresivo de 60 segundos en la esquina superior izquierda; al llegar a 0 el
+- Cronómetro regresivo de 120 segundos en la esquina superior izquierda; al llegar a 0 el
   juego se detiene y queda congelado. `F2` reinicia la partida y el cronómetro.
 - Puntuación en la esquina superior derecha; cada maleta o bolsa de oro recogida suma
   50 puntos.
@@ -141,10 +140,10 @@ dirección y sprite). Si no hay conexión, el borde funciona como pared.
 
 ### Paleta
 
-Edita letra, color, tipo (`Sprite`, `Platform`, `Decorative`, etc.), colisionable,
-descripción e imagen (`.png`, `.gif`, `.jpeg`) de los 16 bloques (`0`-`9` y `A`-`F`) en
-`bloques.json`, con una paleta rápida de 16 colores predeterminados. La vista previa muestra
-el color + letra y, aparte, una miniatura de la imagen. La casilla **Redimensionar imagen a
+Edita nombre, letra, color, tipo (`Sprite`, `Platform`, `Decorative`, etc.), colisionable,
+descripción e imagen (`.png`, `.gif`, `.jpeg`) de bloques ilimitados en
+`proyecto.json["bloques"]`. La vista previa muestra el color + letra y, aparte, una
+miniatura de la imagen. La casilla **Redimensionar imagen a
 32x32** ajusta la miniatura al tamaño de tile.
 
 ### Nivel
@@ -205,8 +204,7 @@ Cada nivel se guarda con un nombre en `niveles/<nombre>.json`:
 
 - `config.xml` (ignorado por git): geometría de la ventana, tema oscuro, último directorio
   de imágenes y último nivel abierto.
-- `bloques.json`: paleta y configuración de bloques.
-- `proyecto.json`: configuración global del juego; por ahora `primera_pantalla`.
+- `proyecto.json`: proyecto completo: bloques, pantallas y personaje principal.
 - `niveles/<nombre>.json`: capas de tiles, conexiones y color de fondo de cada pantalla.
 
 ## Test / Lint

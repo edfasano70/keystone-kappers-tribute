@@ -123,7 +123,7 @@ def test_palette_tipo_y_colisionable_persist(qapp, tmp_path):
     assert palette.bloques[palette.slot]["descripcion"] == "Enemigo que patrulla"
     assert palette.bloques[palette.slot]["redimensionar"] is True
 
-    ruta = tmp_path / "bloques.json"
+    ruta = tmp_path / "bloques_test.json"
     main.guardar_bloques(palette.bloques, ruta)
     recargados = main.cargar_bloques(ruta)
     assert recargados[palette.slot]["tipo"] == "Enemy"
@@ -172,10 +172,15 @@ def test_guardar_y_abrir_nivel_con_conexiones(qapp):
     editor._seleccionar_slot(4)
     editor.canvas._pintar(QPoint(64, 0), False)
     editor.capa_selector.setCurrentText("Main")
-    editor.conexion_inputs["izquierda"].setText("nivel_oeste")
-    editor.conexion_inputs["derecha"].setText("nivel_este")
-    editor.conexion_inputs["arriba"].setText("nivel_norte")
-    editor.conexion_inputs["abajo"].setText("nivel_sur")
+    for nombre, destino in {
+        "izquierda": "nivel_oeste",
+        "derecha": "nivel_este",
+        "arriba": "nivel_norte",
+        "abajo": "nivel_sur",
+    }.items():
+        combo = editor.conexion_inputs[nombre]
+        combo.addItem(destino, destino)
+        combo.setCurrentIndex(combo.count() - 1)
     editor.fondo = [12, 34, 56]
 
     assert editor._guardar_en("nivel1") is True
@@ -197,15 +202,28 @@ def test_guardar_y_abrir_nivel_con_conexiones(qapp):
     assert main.listar_niveles() == ["nivel1"]
 
     editor.limpiar()
-    editor.conexion_inputs["izquierda"].setText("")
+    editor.conexion_inputs["izquierda"].setCurrentIndex(0)
     editor._aplicar_nivel(main.cargar_nivel("nivel1"))
     assert editor.nombre_nivel == "nivel1"
     assert editor.capas["main"][0][0] == 3
     assert editor.capas["background"][0][1] == 2
     assert editor.capas["foreground"][0][2] == 4
     assert editor.matriz[0][0] == 3
-    assert editor.conexion_inputs["izquierda"].text() == "nivel_oeste"
+    assert editor.conexion_inputs["izquierda"].currentData() == "nivel_oeste"
     assert editor.fondo == [12, 34, 56]
+
+
+def test_conexiones_desplegables_en_cruz(qapp):
+    window = MainWindow()
+    editor = window.level_editor
+    for nombre in main.CONEXIONES:
+        combo = editor.conexion_inputs[nombre]
+        assert combo.itemText(0) == "None"
+        assert combo.itemData(0) == ""
+    assert editor.miniatura_conexiones.pixmap() is not None
+    assert not editor.miniatura_conexiones.pixmap().isNull()
+    editor.conexion_inputs["izquierda"].setCurrentIndex(0)
+    assert editor._leer_conexiones()["izquierda"] == ""
 
 
 def test_save_buttons_have_icons(qapp):
@@ -216,8 +234,7 @@ def test_save_buttons_have_icons(qapp):
     assert not nivel["Guardar como"].icon().isNull()
     assert not paleta["Guardar"].icon().isNull()
     assert not paleta["Recargar"].icon().isNull()
-    assert not nivel["Limpiar"].icon().isNull()
-    assert not nivel["Recargar bloques"].icon().isNull()
+    assert not nivel["Abrir editor de bloques"].icon().isNull()
 
 
 def test_palette_imagen_preview_y_persistencia(qapp, tmp_path):
@@ -251,7 +268,7 @@ def test_palette_imagen_preview_y_persistencia(qapp, tmp_path):
     assert palette.thumbnail.pixmap().isNull()
 
     palette.bloques[palette.slot]["imagen"] = str(ruta_imagen)
-    ruta_json = tmp_path / "bloques.json"
+    ruta_json = tmp_path / "bloques_test.json"
     main.guardar_bloques(palette.bloques, ruta_json)
     recargados = main.cargar_bloques(ruta_json)
     assert recargados[palette.slot]["imagen"] == str(ruta_imagen)
@@ -308,6 +325,26 @@ def test_level_has_preview_button(qapp):
     )
     assert boton is not None
     assert not boton.icon().isNull()
+
+
+def test_abrir_editor_de_bloques_como_ventana(qapp):
+    window = MainWindow()
+    botones = window.level_editor.findChildren(QPushButton)
+    textos = [boton.text() for boton in botones]
+    assert "Abrir editor de bloques" in textos
+    assert "Limpiar" not in textos
+    assert "Recargar bloques" not in textos
+    boton = next(boton for boton in botones if boton.text() == "Abrir editor de bloques")
+    assert not boton.icon().isNull()
+    boton.click()
+    assert window.bloques_dialog is not None
+    assert window.bloques_dialog.windowTitle() == "Editor de bloques"
+    assert window.bloques_dialog.isVisible()
+
+
+def test_titulo_muestra_el_proyecto(qapp):
+    window = MainWindow()
+    assert main.PROYECTO_FILE.name in window.windowTitle()
 
 
 def test_renderizar_nivel_con_imagen_no_dibuja_bloque(qapp, tmp_path):
@@ -516,4 +553,4 @@ def test_cargar_proyecto_desde_archivo(qapp, monkeypatch, tmp_path):
     assert editor.nombre_nivel == "nueva"
     assert editor.matriz[0][0] == 0
     assert "Jugador" in window.palette_editor.bloques
-    assert window.tabs.tabText(window.tabs.indexOf(editor)) == proyecto.name
+    assert proyecto.name in window.windowTitle()

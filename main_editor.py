@@ -5,7 +5,7 @@ import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-from PyQt6.QtCore import QRect, Qt, pyqtSignal
+from PyQt6.QtCore import QRect, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import (
     QAction,
     QColor,
@@ -31,7 +31,6 @@ from PyQt6.QtWidgets import (
     QMessageBox,
     QPushButton,
     QScrollArea,
-    QTabWidget,
     QVBoxLayout,
     QWidget,
 )
@@ -48,9 +47,7 @@ ICONS_DIR = RESOURCES_DIR / "icons"
 LOGO_FILE = BASE_DIR / "icon.png"
 
 CONFIG_FILE = BASE_DIR / "config.xml"
-BLOQUES_FILE = BASE_DIR / "bloques.json"
 PROYECTO_FILE = BASE_DIR / "proyecto.json"
-NIVEL_FILE = BASE_DIR / "nivel.json"
 NIVELES_DIR = BASE_DIR / "niveles"
 
 CONEXIONES = ("izquierda", "derecha", "arriba", "abajo")
@@ -116,9 +113,6 @@ DARK_STYLE = """
     QLineEdit, QSpinBox, QComboBox { background-color: #2d2d2d; color: #e0e0e0;
         border: 1px solid #555; padding: 2px; }
     QCheckBox { color: #e0e0e0; }
-    QTabWidget::pane { border: 1px solid #3d3d3d; }
-    QTabBar::tab { background-color: #2d2d2d; color: #e0e0e0; padding: 6px 12px; }
-    QTabBar::tab:selected { background-color: #FF9800; color: #1e1e1e; }
 """
 
 
@@ -207,11 +201,8 @@ def _proyecto_vacio() -> dict:
 
 
 def migrar_proyecto() -> dict:
-    """Construye el proyecto unificado desde los archivos antiguos."""
+    """Construye el proyecto unificado desde los niveles existentes."""
     proyecto = _proyecto_vacio()
-    data = _leer_json(BLOQUES_FILE)
-    if isinstance(data, dict) and data:
-        proyecto["bloques"] = _normalizar_bloques(data)
     if NIVELES_DIR.is_dir():
         for ruta in sorted(NIVELES_DIR.glob("*.json")):
             datos = _leer_json(ruta)
@@ -558,6 +549,7 @@ class PaletteEditorWidget(QWidget):
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
+        self.ventana_principal: QWidget | None = None
         self.bloques = cargar_bloques()
         self.slot = CLAVES_BLOQUE[0] if CLAVES_BLOQUE else ""
         self._build_ui()
@@ -784,7 +776,7 @@ class PaletteEditorWidget(QWidget):
         self._actualizar_preview()
 
     def _elegir_imagen(self) -> None:
-        ventana = self.window()
+        ventana = self.ventana_principal or self.window()
         directorio = getattr(ventana, "last_image_dir", "") or str(BASE_DIR)
         ruta, _ = QFileDialog.getOpenFileName(
             self,
@@ -1128,6 +1120,7 @@ class LevelEditorWidget(QWidget):
     """Editor de niveles con pantallas dinámicas y conexiones."""
 
     proyecto_cargado = pyqtSignal()
+    editar_bloques = pyqtSignal()
 
     def __init__(
         self,
@@ -1150,7 +1143,11 @@ class LevelEditorWidget(QWidget):
         self.capa_activa = "main"
         self.slot_activo = 0
         self.mostrar_letras = True
-        self.conexion_inputs: dict[str, QLineEdit] = {}
+        self.conexion_inputs: dict[str, QComboBox] = {}
+        self._timer_miniatura = QTimer(self)
+        self._timer_miniatura.setSingleShot(True)
+        self._timer_miniatura.setInterval(150)
+        self._timer_miniatura.timeout.connect(self._actualizar_miniatura_conexiones)
         self._build_ui()
         self._actualizar_slots()
         self._aplicar_nivel(nivel)
@@ -1214,13 +1211,32 @@ class LevelEditorWidget(QWidget):
         controles.addLayout(archivo_grid)
 
         grupo_conexiones = QGroupBox("Conexiones")
-        form = QGridLayout(grupo_conexiones)
-        for fila, nombre in enumerate(CONEXIONES):
-            campo = QLineEdit()
-            campo.setPlaceholderText("nombre del nivel")
-            self.conexion_inputs[nombre] = campo
-            form.addWidget(QLabel(nombre.capitalize()), fila, 0)
-            form.addWidget(campo, fila, 1)
+        cruz = QGridLayout(grupo_conexiones)
+        posiciones = {
+            "arriba": (0, 1),
+            "izquierda": (1, 0),
+            "derecha": (1, 2),
+            "abajo": (2, 1),
+        }
+        for nombre, (fila, columna) in posiciones.items():
+            caja = QVBoxLayout()
+            etiqueta = QLabel(nombre.capitalize())
+            etiqueta.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            caja.addWidget(etiqueta)
+            combo = QComboBox()
+            combo.setMinimumWidth(140)
+            self.conexion_inputs[nombre] = combo
+            caja.addWidget(combo)
+            cruz.addLayout(caja, fila, columna)
+
+        centro = QVBoxLayout()
+        centro.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.miniatura_conexiones = QLabel()
+        self.miniatura_conexiones.setFixedSize(160, 120)
+        self.miniatura_conexiones.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.miniatura_conexiones.setStyleSheet("border: 1px solid #555;")
+        centro.addWidget(self.miniatura_conexiones, 0, Qt.AlignmentFlag.AlignCenter)
+        cruz.addLayout(centro, 1, 1)
         controles.addWidget(grupo_conexiones)
 
         grupo_fondo = QGroupBox("Fondo")
@@ -1261,12 +1277,9 @@ class LevelEditorWidget(QWidget):
         self.check_letras.toggled.connect(self._on_toggle_letras)
         controles.addWidget(self.check_letras)
 
-        limpiar_btn = QPushButton(_icon("delete"), "Limpiar")
-        limpiar_btn.clicked.connect(self.limpiar)
-        recargar_btn = QPushButton(_icon("refresh"), "Recargar bloques")
-        recargar_btn.clicked.connect(self.recargar_bloques)
-        controles.addWidget(limpiar_btn)
-        controles.addWidget(recargar_btn)
+        abrir_editor_btn = QPushButton(_icon("edit"), "Abrir editor de bloques")
+        abrir_editor_btn.clicked.connect(self.editar_bloques.emit)
+        controles.addWidget(abrir_editor_btn)
         controles.addStretch()
         layout.addLayout(controles)
 
@@ -1380,6 +1393,7 @@ class LevelEditorWidget(QWidget):
         if matriz[fila][col] != nuevo:
             matriz[fila][col] = nuevo
             self.canvas.update()
+            self._programar_miniatura()
 
     def _actualizar_estado_capa(self) -> None:
         habilitado = self.capa_activa != "fondo"
@@ -1404,12 +1418,9 @@ class LevelEditorWidget(QWidget):
 
     def _actualizar_nombre(self) -> None:
         ventana = self.window()
-        tabs = getattr(ventana, "tabs", None)
-        if tabs is None:
-            return
-        indice = tabs.indexOf(self)
-        if indice >= 0:
-            tabs.setTabText(indice, PROYECTO_FILE.name or "Nivel")
+        nombre = PROYECTO_FILE.name or "proyecto.json"
+        if hasattr(ventana, "setWindowTitle"):
+            ventana.setWindowTitle(f"{PROGRAM_TITLE} - {nombre}")
 
     def _actualizar_lista_pantallas(self) -> None:
         nombres = listar_niveles()
@@ -1422,6 +1433,37 @@ class LevelEditorWidget(QWidget):
                 self.pantalla_selector.findData(self.nombre_nivel)
             )
         self.pantalla_selector.blockSignals(False)
+        self._actualizar_conexiones(nombres)
+
+    def _actualizar_conexiones(self, nombres: list[str]) -> None:
+        for nombre, combo in self.conexion_inputs.items():
+            valor = self.conexiones.get(nombre, "")
+            combo.blockSignals(True)
+            combo.clear()
+            combo.addItem("None", "")
+            for pantalla in nombres:
+                combo.addItem(pantalla, pantalla)
+            if valor and combo.findData(valor) < 0:
+                combo.addItem(valor, valor)
+            indice = combo.findData(valor)
+            combo.setCurrentIndex(indice if indice >= 0 else 0)
+            combo.blockSignals(False)
+
+    def _programar_miniatura(self) -> None:
+        self._timer_miniatura.start()
+
+    def _actualizar_miniatura_conexiones(self) -> None:
+        if not hasattr(self, "miniatura_conexiones"):
+            return
+        pixmap = renderizar_nivel(self.capas, self.bloques, self.fondo)
+        self.miniatura_conexiones.setPixmap(
+            pixmap.scaled(
+                self.miniatura_conexiones.size(),
+                Qt.AspectRatioMode.KeepAspectRatio,
+                Qt.TransformationMode.SmoothTransformation,
+            )
+        )
+        self.miniatura_conexiones.setToolTip(self.nombre_nivel)
 
     def _on_pantalla_changed(self, indice: int) -> None:
         nombre = self.pantalla_selector.itemData(indice)
@@ -1490,6 +1532,7 @@ class LevelEditorWidget(QWidget):
         self.fondo = [color.red(), color.green(), color.blue()]
         self._actualizar_muestra_fondo()
         self.canvas.update()
+        self._programar_miniatura()
         self.status.setText(f"Color de fondo: {color.name()}")
 
     def _aplicar_nivel(self, nivel: dict) -> None:
@@ -1505,11 +1548,10 @@ class LevelEditorWidget(QWidget):
             self.capa_selector.setCurrentIndex(indice)
             self.capa_selector.blockSignals(False)
         self._actualizar_estado_capa()
-        for nombre, campo in self.conexion_inputs.items():
-            campo.setText(self.conexiones.get(nombre, ""))
         self._actualizar_nombre()
         self._actualizar_lista_pantallas()
         self._actualizar_muestra_fondo()
+        self._actualizar_miniatura_conexiones()
         self.canvas.update()
 
     @property
@@ -1517,7 +1559,9 @@ class LevelEditorWidget(QWidget):
         return self.capas["main"]
 
     def _leer_conexiones(self) -> dict[str, str]:
-        return {nombre: campo.text().strip() for nombre, campo in self.conexion_inputs.items()}
+        return {
+            nombre: (combo.currentData() or "") for nombre, combo in self.conexion_inputs.items()
+        }
 
     def _guardar_en(self, nombre: str) -> bool:
         self.conexiones = self._leer_conexiones()
@@ -1626,19 +1670,22 @@ class LevelEditorWidget(QWidget):
             self.fondo = list(COLOR_FONDO_INICIAL)
             self._actualizar_muestra_fondo()
             self.canvas.update()
+            self._programar_miniatura()
             self.status.setText("Fondo restablecido al color inicial")
             return
         if self.capa_activa not in CAPAS_NIVEL:
             return
         self.capas[self.capa_activa] = matriz_vacia()
         self.canvas.update()
+        self._programar_miniatura()
         self.status.setText(f"Capa {ETIQUETAS_CAPA[self.capa_activa]} limpiada")
 
     def recargar_bloques(self) -> None:
         self.bloques = cargar_bloques()
         self._actualizar_slots()
         self.canvas.update()
-        self.status.setText("Bloques recargados desde bloques.json")
+        self._programar_miniatura()
+        self.status.setText("Bloques recargados desde el proyecto")
 
 
 class MainWindow(QMainWindow):
@@ -1657,15 +1704,27 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage("Listo")
 
     def _build_central(self) -> None:
-        self.tabs = QTabWidget()
         self.palette_editor = PaletteEditorWidget()
+        self.palette_editor.ventana_principal = self
+        self.bloques_dialog: QDialog | None = None
         self.level_editor = LevelEditorWidget(nombre_inicial=self.last_level)
         self.palette_editor.bloques_actualizados.connect(self.level_editor.recargar_bloques)
         self.level_editor.proyecto_cargado.connect(self.palette_editor.recargar)
-        self.tabs.addTab(self._scroll(self.palette_editor), "Bloques")
-        self.tabs.addTab(self.level_editor, "Nivel")
-        self.setCentralWidget(self.tabs)
+        self.level_editor.editar_bloques.connect(self.abrir_editor_bloques)
+        self.setCentralWidget(self.level_editor)
         self.level_editor._actualizar_nombre()
+
+    def abrir_editor_bloques(self) -> None:
+        if self.bloques_dialog is None:
+            self.bloques_dialog = QDialog(self)
+            self.bloques_dialog.setWindowTitle("Editor de bloques")
+            self.bloques_dialog.resize(900, 700)
+            layout = QVBoxLayout(self.bloques_dialog)
+            layout.setContentsMargins(0, 0, 0, 0)
+            layout.addWidget(self._scroll(self.palette_editor))
+        self.bloques_dialog.show()
+        self.bloques_dialog.raise_()
+        self.bloques_dialog.activateWindow()
 
     def _scroll(self, widget: QWidget) -> QScrollArea:
         area = QScrollArea()

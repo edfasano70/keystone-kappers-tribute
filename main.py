@@ -14,7 +14,6 @@ os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 pygame = importlib.import_module("pygame")
 
 BASE_DIR = Path(__file__).resolve().parent
-BLOQUES_FILE = BASE_DIR / "bloques.json"
 PROYECTO_FILE = BASE_DIR / "proyecto.json"
 NIVELES_DIR = BASE_DIR / "niveles"
 LOGO_FILE = BASE_DIR / "icon.png"
@@ -80,7 +79,7 @@ VELOCIDAD_LATERAL_PELOTA = -100.0
 SILENCIO_ENTRE_PASOS = 0.020
 DT_MAXIMO = 0.05
 FPS = 60
-TIEMPO_INICIAL = 60.0
+TIEMPO_INICIAL = 120.0
 PUNTOS_RECOGIBLE = 50
 PUNTOS_POR_SEGUNDO = 100
 ALTO_FRANJA_HUD = TAM_BLOQUE
@@ -167,8 +166,6 @@ def _resolver_claves_especiales(bloques: dict[str, dict]) -> None:
 def cargar_bloques() -> dict[str, dict]:
     datos = _leer_json(PROYECTO_FILE)
     bloques_raw = datos.get("bloques") if isinstance(datos, dict) else None
-    if not isinstance(bloques_raw, dict):
-        bloques_raw = _leer_json(BLOQUES_FILE)
     if not isinstance(bloques_raw, dict):
         bloques_raw = {}
     bloques = {
@@ -734,7 +731,7 @@ class Juego:
 
         self.teclas = teclas
         self.invertido_horizontal = invertido
-        self.velocidad_y = velocidad_y
+        self.velocidad_y = velocidad_y if lado in ("izquierda", "derecha") else 0.0
         self.acumulado_x = 0.0
         self.acumulado_y = 0.0
         self.pantalla_completa = pantalla_completa
