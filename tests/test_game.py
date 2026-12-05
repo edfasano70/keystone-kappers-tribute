@@ -264,11 +264,11 @@ def test_bloque_gif_animado_avanza(pygame_display, monkeypatch, tmp_path):
     assert (movil.clave, movil.capa, movil.x, movil.y) == ("8", "main", 32.0, 0)
 
     partida._actualizar_bloques_moviles(0.1)
-    assert movil.x == 52.0
+    assert movil.x == 32.0 + juego.VELOCIDAD_BIPLANO * 0.1
 
     movil.x = juego.ANCHO - 10
     partida._actualizar_bloques_moviles(0.1)
-    assert movil.x == 10.0
+    assert movil.x == (juego.ANCHO - 10 + juego.VELOCIDAD_BIPLANO * 0.1) % juego.ANCHO
 
     movil.x = 16
     partida._actualizar_mascara_moviles()
@@ -513,6 +513,7 @@ def test_radio_suena_loose_y_detiene_k(pygame_display, monkeypatch, tmp_path):
     assert sonidos == ["loose"]
     assert partida.tiempo_detenido == juego.TIEMPO_DETENIDO
     assert partida.puntuacion == 0
+    assert partida.vidas == juego.VIDAS_INICIALES - 1
 
     x, y = partida.x, partida.y
     partida._actualizar(1.0)
@@ -522,6 +523,14 @@ def test_radio_suena_loose_y_detiene_k(pygame_display, monkeypatch, tmp_path):
 
     partida._actualizar(2.0)
     assert partida.tiempo_detenido == 0.0
+
+    partida._perder_vida()
+    partida._perder_vida()
+    assert partida.vidas == 0
+    assert partida.juego_terminado is True
+    superficie = pygame.Surface((juego.ANCHO, juego.ALTO), pygame.SRCALPHA)
+    partida._dibujar_game_over(superficie)
+    assert superficie.get_bounding_rect().width > 0
 
 
 def test_pelota_desaparece_y_aturde(pygame_display, monkeypatch, tmp_path):
@@ -622,6 +631,12 @@ def test_k_se_agacha_y_se_levanta(pygame_display, monkeypatch, tmp_path):
     assert partida.mascara_jugador.get_size() == (32, 32)
     assert partida.y == 32
 
+    x_agachado = partida.x
+    partida.teclas.add(pygame.K_RIGHT)
+    partida._actualizar(1 / 60)
+    assert partida.x == x_agachado
+    partida.teclas.discard(pygame.K_RIGHT)
+
     partida.teclas.discard(pygame.K_DOWN)
     partida._actualizar(1 / 60)
     assert partida.agachado is False
@@ -659,10 +674,14 @@ def test_cronometro_regresivo_detiene_juego(pygame_display, monkeypatch, tmp_pat
 
     partida = juego.Juego("test")
     assert partida.tiempo_restante == juego.TIEMPO_INICIAL
+    assert partida.vidas == juego.VIDAS_INICIALES
+    assert partida._x_cronometro() > 4
     hud = pygame.Surface((juego.ANCHO, juego.ALTO), pygame.SRCALPHA)
+    partida._dibujar_vidas(hud)
     partida._dibujar_cronometro(hud)
     partida._dibujar_puntuacion(hud)
     assert hud.get_bounding_rect().bottom <= juego.ALTO_FRANJA_HUD
+    assert not hud.get_bounding_rect().width == 0
 
     partida._actualizar(1.0)
     assert partida.tiempo_restante == juego.TIEMPO_INICIAL - 1.0

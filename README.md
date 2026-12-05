@@ -2,7 +2,7 @@
 
 Editor de niveles en PyQt6 y juego en pygame para Keystone Kappers Tribute.
 
-Versión actual: **0.8.5**.
+Versión actual: **0.8.7**.
 
 ## Capturas
 
@@ -85,36 +85,41 @@ La ventana se titula **Keystone Kappers Tribute - <proyecto sin extensión>**.
 - Los sprites de K se dibujan a su tamaño nativo (por ejemplo 32x64) cuando
   **Redimensionar imagen a 32x32** está desactivado; la caja y la máscara de colisión se
   ajustan a ese tamaño. Si la casilla está activa, se escalan a 32x32.
-- Con `↓` en el suelo K se agacha usando `k_down.gif`, dibujado a 32x64, y puede
-  desplazarse agachado; su altura de colisión se reduce a 32 px. Al soltar `↓` se levanta
+- Con `↓` en el suelo K se agacha usando `k_down.gif`, dibujado a 32x64, y no puede
+  desplazarse lateralmente; su altura de colisión se reduce a 32 px. Al soltar `↓` se levanta
   si hay espacio.
 - Los bloques con GIF multi-frame reproducen sus frames en el juego, tanto si son
   entidades dinámicas como si están fijos en una capa. La colisión usa el primer frame;
   la miniatura y la vista previa del editor muestran también el primer frame.
-- El biplano se desplaza de izquierda a derecha a 200 px/s y, al salir por la derecha,
+- El biplano se desplaza de izquierda a derecha a 250 px/s y, al salir por la derecha,
   reaparece por la izquierda. Su máscara de colisión sigue el movimiento y la animación.
 - El coche de mercado (`MC`) se comporta igual que el biplano: se desplaza a la derecha,
   reaparece por la izquierda y su colisión sigue el movimiento y la animación, pero a
-  120 px/s.
+  150 px/s.
 - La bolsa de oro (bloque `A`) y la maleta (bloque `9`) caen por gravedad y se detienen
   sobre el terreno. Si K las toca, desaparecen y suena `take.wav`.
 - El radio (bloque `B`) también cae por gravedad; al tocarlo desaparece, suena `loose.wav`
   y K queda sin control durante 3 segundos, pero sigue cayendo por gravedad.
 - Cronómetro regresivo de 120 segundos en la esquina superior izquierda; al llegar a 0 el
   juego se detiene y queda congelado. `F2` reinicia la partida y el cronómetro.
+- K empieza con **3 vidas** (máximo 3), mostradas con `k_live.gif` en la esquina superior
+  izquierda; el cronómetro se desplaza a la derecha de esos iconos. Cada choque con una
+  pelota, biplano, Market Car o radio resta una vida. Al llegar a 0 aparece **GAME OVER**
+  centrado en pantalla y el juego se detiene (`F2` reinicia).
 - Puntuación en la esquina superior derecha; cada maleta o bolsa de oro recogida suma
   50 puntos.
 - El bloque **finish** (`E`) termina el nivel y añade 100 puntos por cada segundo restante.
 - Al iniciar se cargan y pre-renderizan todas las pantallas. Lo recogido o eliminado no
   reaparece al volver. Las pelotas y los biplanos que siguen en la pantalla reinician su
   posición y movimiento al entrar en ella. `F2` reconstruye los estados desde los JSON.
-- El cronómetro y la puntuación ocupan como máximo 32 px de alto y quedan dentro de la
-  franja superior de 32 px.
+- El cronómetro, la puntuación y las vidas ocupan como máximo 32 px de alto y quedan
+  dentro de la franja superior de 32 px.
 - Sonidos desde `assets/sounds/`: salto y pasos al caminar, `take.wav` al recoger y
   `loose.wav` al activar el radio.
 - Colisiones por máscara de píxeles visibles (alpha > 0), tanto para K como para los
   bloques colisionables y la pelota.
-- La pelota rebota en el suelo, se desplaza lateralmente y hace wrap horizontal.
+- La pelota rebota en el suelo, se desplaza a 120 px/s hacia la izquierda y hace wrap
+  horizontal.
 - Si K toca la pelota o un biplano, el objeto desaparece, suena `loose.wav` y K queda
   sin control durante 3 segundos, pero sigue cayendo por gravedad.
 - Si K sale por un lado y ese lado tiene una pantalla conectada, cambia a ella. Las

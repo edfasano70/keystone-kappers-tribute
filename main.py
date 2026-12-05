@@ -23,6 +23,7 @@ SPRITE_CARRERA = BASE_DIR / "assets" / "sprites" / "k_run.gif"
 SPRITE_REPOSO = BASE_DIR / "assets" / "sprites" / "k_rest.gif"
 SPRITE_SALTO = BASE_DIR / "assets" / "sprites" / "k_jump.gif"
 SPRITE_AGACHADO = BASE_DIR / "assets" / "sprites" / "k_down.gif"
+SPRITE_VIDA = BASE_DIR / "assets" / "sprites" / "k_live.gif"
 ESCALA_DURACION_REPOSO = 2.0
 
 COLS = 20
@@ -39,8 +40,8 @@ VALOR_PELOTA = 2
 CLAVE_PELOTA = CLAVES_BLOQUE[VALOR_PELOTA]
 CLAVE_BIPLANO = CLAVES_BLOQUE[8]
 CLAVE_MARKET_CAR = ""
-VELOCIDAD_BIPLANO = 200.0
-VELOCIDAD_MARKET_CAR = 120.0
+VELOCIDAD_BIPLANO = 250.0
+VELOCIDAD_MARKET_CAR = 150.0
 CLAVE_RADIO = CLAVES_BLOQUE[11]
 CLAVES_RECOGIBLES = (CLAVES_BLOQUE[9], CLAVES_BLOQUE[10], CLAVE_RADIO)
 CLAVE_FINISH = CLAVES_BLOQUE[14]
@@ -78,11 +79,13 @@ VELOCIDAD_SALTO = math.sqrt(2.0 * GRAVEDAD * ALTURA_SALTO)
 ALTURA_REBOTE_PELOTA = 60.0
 FACTOR_VELOCIDAD_REBOTE = 1.0244
 VELOCIDAD_REBOTE_PELOTA = math.sqrt(2.0 * GRAVEDAD * ALTURA_REBOTE_PELOTA) * FACTOR_VELOCIDAD_REBOTE
-VELOCIDAD_LATERAL_PELOTA = -100.0
+VELOCIDAD_LATERAL_PELOTA = -120.0
 SILENCIO_ENTRE_PASOS = 0.020
 DT_MAXIMO = 0.05
 FPS = 60
 TIEMPO_INICIAL = 120.0
+VIDAS_MAXIMAS = 3
+VIDAS_INICIALES = 3
 PUNTOS_RECOGIBLE = 50
 PUNTOS_POR_SEGUNDO = 100
 ALTO_FRANJA_HUD = TAM_BLOQUE
@@ -502,6 +505,10 @@ class Juego:
         self.juego_terminado = False
         self.nivel_completado = False
         self.puntuacion = 0
+        self.vidas = VIDAS_INICIALES
+        self.frames_vida, self.duraciones_vida = _cargar_frames_gif(SPRITE_VIDA)
+        self.indice_frame_vida = 0
+        self.tiempo_frame_vida = 0.0
         self.mascara_jugador, self.offset_colision_jugador = self._construir_mascara_jugador()
         self.mascara_erguido = self.mascara_jugador
         self.offset_colision_erguido = self.offset_colision_jugador
@@ -969,8 +976,17 @@ class Juego:
             self.puntuacion += recogidos * PUNTOS_RECOGIBLE
             self._reproducir_sonido("take")
         if peligro:
+            self._perder_vida()
             self._reproducir_sonido("loose")
             self.tiempo_detenido = TIEMPO_DETENIDO
+
+    def _perder_vida(self) -> None:
+        if self.vidas <= 0:
+            return
+        self.vidas -= 1
+        if self.vidas == 0:
+            self.teclas.clear()
+            self.juego_terminado = True
 
     def _terminar_nivel(self) -> None:
         if self.juego_terminado:
@@ -1210,6 +1226,14 @@ class Juego:
                 self.tiempos_animacion[clave],
                 dt,
             )
+        if self.frames_vida:
+            self.indice_frame_vida, self.tiempo_frame_vida = self._avanzar_frames(
+                self.frames_vida,
+                self.duraciones_vida,
+                self.indice_frame_vida,
+                self.tiempo_frame_vida,
+                dt,
+            )
 
     def _reproducir_sonido(self, nombre: str) -> None:
         sonido = self.sonidos.get(nombre)
@@ -1313,10 +1337,11 @@ class Juego:
             return
 
         vx = 0.0
-        if pygame.K_LEFT in self.teclas:
-            vx -= 1.0
-        if pygame.K_RIGHT in self.teclas:
-            vx += 1.0
+        if not self.agachado:
+            if pygame.K_LEFT in self.teclas:
+                vx -= 1.0
+            if pygame.K_RIGHT in self.teclas:
+                vx += 1.0
         if vx < 0:
             self.invertido_horizontal = True
         elif vx > 0:
@@ -1571,20 +1596,48 @@ class Juego:
         )
 
     def _dibujar_hud_valor(
-        self, superficie: pygame.Surface, texto: str, color: tuple[int, int, int], derecha: bool
+        self,
+        superficie: pygame.Surface,
+        texto: str,
+        color: tuple[int, int, int],
+        derecha: bool,
+        x_izquierda: int = 4,
     ) -> None:
         fuente = self._fuente_ayuda(20, True)
         render = fuente.render(texto, True, color)
-        x = ANCHO - render.get_width() - 4 if derecha else 4
+        x = ANCHO - render.get_width() - 4 if derecha else x_izquierda
         y = (ALTO_FRANJA_HUD - render.get_height()) // 2
         superficie.blit(render, (x, y))
 
     def _dibujar_puntuacion(self, superficie: pygame.Surface) -> None:
         self._dibujar_hud_valor(superficie, str(self.puntuacion), (255, 255, 255), True)
 
+    def _dibujar_vidas(self, superficie: pygame.Surface) -> None:
+        if not self.frames_vida:
+            return
+        icono = self.frames_vida[self.indice_frame_vida]
+        x = 4
+        for _ in range(self.vidas):
+            superficie.blit(icono, (x, 0))
+            x += icono.get_width() + 2
+
+    def _x_cronometro(self) -> int:
+        ancho_icono = self.frames_vida[0].get_width() if self.frames_vida else TAM_BLOQUE
+        return 4 + VIDAS_MAXIMAS * (ancho_icono + 2) + 4
+
     def _dibujar_cronometro(self, superficie: pygame.Surface) -> None:
         segundos = max(0, int(math.ceil(self.tiempo_restante)))
-        self._dibujar_hud_valor(superficie, str(segundos), (0, 0, 0), False)
+        self._dibujar_hud_valor(superficie, str(segundos), (0, 0, 0), False, self._x_cronometro())
+
+    def _dibujar_game_over(self, superficie: pygame.Surface) -> None:
+        if not (self.juego_terminado and self.vidas <= 0):
+            return
+        fuente = self._fuente_ayuda(56, True)
+        sombra = fuente.render("GAME OVER", True, (0, 0, 0))
+        texto = fuente.render("GAME OVER", True, (255, 80, 80))
+        rect = texto.get_rect(center=(ANCHO // 2, ALTO // 2))
+        superficie.blit(sombra, rect.move(4, 4))
+        superficie.blit(texto, rect)
 
     def _dibujar(self) -> None:
         self.superficie_juego.blit(self.fondo, (0, 0))
@@ -1598,8 +1651,10 @@ class Juego:
         self.superficie_juego.blit(self.frente, (0, 0))
         self._dibujar_tiles_animados(self.superficie_juego, "foreground")
         self._dibujar_dinamicos(self.superficie_juego, "foreground")
+        self._dibujar_vidas(self.superficie_juego)
         self._dibujar_cronometro(self.superficie_juego)
         self._dibujar_puntuacion(self.superficie_juego)
+        self._dibujar_game_over(self.superficie_juego)
 
         pantalla = pygame.display.get_surface()
         if pantalla is None:
