@@ -38,7 +38,9 @@ CONEXIONES = ("izquierda", "derecha", "arriba", "abajo")
 VALOR_PELOTA = 2
 CLAVE_PELOTA = CLAVES_BLOQUE[VALOR_PELOTA]
 CLAVE_BIPLANO = CLAVES_BLOQUE[8]
+CLAVE_MARKET_CAR = ""
 VELOCIDAD_BIPLANO = 200.0
+VELOCIDAD_MARKET_CAR = 120.0
 CLAVE_RADIO = CLAVES_BLOQUE[11]
 CLAVES_RECOGIBLES = (CLAVES_BLOQUE[9], CLAVES_BLOQUE[10], CLAVE_RADIO)
 CLAVE_FINISH = CLAVES_BLOQUE[14]
@@ -63,6 +65,7 @@ PALETA_RETRO = [
 ]
 EXTENSIONES_IMAGEN = {".png", ".gif", ".jpeg", ".jpg"}
 NIVEL_INICIAL = "nivel1"
+TITULO_JUEGO = "Keystone Kappers Tribute"
 
 FONT_PATH = BASE_DIR / "assets" / "fonts" / "PressStart2P-vaV7.ttf"
 COLOR_FONDO_INICIAL = (50, 205, 50)
@@ -137,7 +140,8 @@ def _ordenar_claves_bloques(bloques: dict[str, dict]) -> list[str]:
 
 
 def _resolver_claves_especiales(bloques: dict[str, dict]) -> None:
-    global CLAVE_PELOTA, CLAVE_BIPLANO, CLAVE_RADIO, CLAVES_RECOGIBLES, CLAVE_FINISH
+    global CLAVE_PELOTA, CLAVE_BIPLANO, CLAVE_MARKET_CAR, CLAVE_RADIO, CLAVES_RECOGIBLES
+    global CLAVE_FINISH
 
     def buscar(palabras: tuple[str, ...], imagenes: tuple[str, ...] = ()) -> str:
         for clave, bloque in bloques.items():
@@ -156,6 +160,7 @@ def _resolver_claves_especiales(bloques: dict[str, dict]) -> None:
 
     CLAVE_PELOTA = buscar(("pelota", "ball"), ("ball.gif",)) or por_indice(2)
     CLAVE_BIPLANO = buscar(("biplano", "plane"), ("biplane.gif",)) or por_indice(8)
+    CLAVE_MARKET_CAR = buscar(("market car", "market", "coche"), ("market_car.gif",))
     CLAVE_RADIO = buscar(("radio",), ("radio.gif",)) or por_indice(11)
     suitcase = buscar(("suitcase", "maleta"), ("suitcase.gif",)) or por_indice(9)
     bolsa = buscar(("bag of gold", "bolsa", "gold", "oro"), ("bagofgold.gif",)) or por_indice(10)
@@ -378,6 +383,7 @@ class BloqueMovil:
     x: float
     y: int
     x_inicial: float = 0.0
+    velocidad: float = VELOCIDAD_BIPLANO
 
 
 @dataclass
@@ -551,14 +557,18 @@ class Juego:
                     if valor == VACIO:
                         continue
                     clave = CLAVES_BLOQUE[valor]
-                    if clave == CLAVE_BIPLANO:
+                    if clave == CLAVE_BIPLANO or (CLAVE_MARKET_CAR and clave == CLAVE_MARKET_CAR):
+                        velocidad = (
+                            VELOCIDAD_MARKET_CAR if clave == CLAVE_MARKET_CAR else VELOCIDAD_BIPLANO
+                        )
                         bloques_moviles.append(
                             BloqueMovil(
-                                clave=CLAVE_BIPLANO,
+                                clave=clave,
                                 capa=capa,
                                 x=float(col * TAM_BLOQUE),
                                 y=fila * TAM_BLOQUE,
                                 x_inicial=float(col * TAM_BLOQUE),
+                                velocidad=velocidad,
                             )
                         )
                         matriz[fila][col] = VACIO
@@ -650,7 +660,7 @@ class Juego:
         self.capa_main = estado.capa_main
         self.frente = estado.frente
         self._actualizar_mascara_moviles()
-        pygame.display.set_caption(f"Keystone Kappers - {self.nombre_nivel}")
+        pygame.display.set_caption(f"{TITULO_JUEGO} - {PROYECTO_FILE.stem}")
 
     def _es_jugador(self, clave: str) -> bool:
         bloque = self.bloques.get(clave)
@@ -862,7 +872,7 @@ class Juego:
 
     def _actualizar_bloques_moviles(self, dt: float) -> None:
         for movil in self.bloques_moviles:
-            movil.x += VELOCIDAD_BIPLANO * dt
+            movil.x += movil.velocidad * dt
             if movil.x >= ANCHO:
                 movil.x -= ANCHO
         self._actualizar_mascara_moviles()
@@ -1633,7 +1643,7 @@ class Juego:
 def main() -> int:
     pygame.mixer.pre_init(44100, -16, 2, 512)
     pygame.init()
-    pygame.display.set_caption("Keystone Kappers")
+    pygame.display.set_caption(TITULO_JUEGO)
     if LOGO_FILE.is_file():
         try:
             pygame.display.set_icon(pygame.image.load(str(LOGO_FILE)))

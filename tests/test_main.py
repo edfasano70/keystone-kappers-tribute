@@ -345,6 +345,7 @@ def test_abrir_editor_de_bloques_como_ventana(qapp):
 def test_titulo_muestra_el_proyecto(qapp):
     window = MainWindow()
     assert main.PROYECTO_FILE.name in window.windowTitle()
+    assert main.PROGRAM_TITLE in window.windowTitle()
 
 
 def test_renderizar_nivel_con_imagen_no_dibuja_bloque(qapp, tmp_path):

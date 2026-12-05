@@ -2,6 +2,8 @@
 
 Editor de niveles en PyQt6 y juego en pygame para Keystone Kappers Tribute.
 
+Versión actual: **0.8.5**.
+
 ## Capturas
 
 ### Juego
@@ -77,6 +79,8 @@ escala manteniendo la proporción 4:3 con letterboxing.
 
 ## Juego
 
+La ventana se titula **Keystone Kappers Tribute - <proyecto sin extensión>**.
+
 - Animaciones de K: `k_rest.gif` en reposo, `k_run.gif` al caminar y `k_jump.gif` en el aire.
 - Los sprites de K se dibujan a su tamaño nativo (por ejemplo 32x64) cuando
   **Redimensionar imagen a 32x32** está desactivado; la caja y la máscara de colisión se
@@ -89,6 +93,9 @@ escala manteniendo la proporción 4:3 con letterboxing.
   la miniatura y la vista previa del editor muestran también el primer frame.
 - El biplano se desplaza de izquierda a derecha a 200 px/s y, al salir por la derecha,
   reaparece por la izquierda. Su máscara de colisión sigue el movimiento y la animación.
+- El coche de mercado (`MC`) se comporta igual que el biplano: se desplaza a la derecha,
+  reaparece por la izquierda y su colisión sigue el movimiento y la animación, pero a
+  120 px/s.
 - La bolsa de oro (bloque `A`) y la maleta (bloque `9`) caen por gravedad y se detienen
   sobre el terreno. Si K las toca, desaparecen y suena `take.wav`.
 - El radio (bloque `B`) también cae por gravedad; al tocarlo desaparece, suena `loose.wav`

@@ -246,6 +246,7 @@ def test_bloque_gif_animado_avanza(pygame_display, monkeypatch, tmp_path):
     monkeypatch.setattr(juego, "SONIDOS_DIR", tmp_path / "sounds")
 
     partida = juego.Juego("test")
+    assert pygame.display.get_caption()[0] == (f"{juego.TITULO_JUEGO} - {juego.PROYECTO_FILE.stem}")
     frames, duraciones, _offset = partida.animaciones_bloques["8"]
     assert len(frames) == 2
     assert duraciones == [0.1, 0.1]
@@ -277,6 +278,54 @@ def test_bloque_gif_animado_avanza(pygame_display, monkeypatch, tmp_path):
     assert partida.bloques_moviles == []
     assert sonidos == ["loose"]
     assert partida.tiempo_detenido == juego.TIEMPO_DETENIDO
+
+
+def test_market_car_se_mueve_mas_lento(pygame_display, monkeypatch, tmp_path):
+    k_gif = _crear_gif(tmp_path / "k.gif", tamano=(32, 64))
+    market_car = _crear_gif(tmp_path / "market_car.gif", tamano=(32, 32))
+    bloques = {
+        "1": {
+            "letra": "K",
+            "tipo": "Player One",
+            "color": [255, 0, 0],
+            "imagen": str(k_gif),
+            "redimensionar": False,
+            "colisionable": True,
+        },
+        "2": {
+            "letra": "MC",
+            "descripcion": "Market Car",
+            "color": [222, 221, 218],
+            "imagen": str(market_car),
+            "redimensionar": True,
+            "colisionable": True,
+        },
+    }
+    _escribir_proyecto(bloques)
+
+    matriz = [[VACIO for _ in range(COLS)] for _ in range(FILAS)]
+    matriz[0][0] = 1
+    matriz[0][3] = 2
+    niveles = tmp_path / "niveles"
+    niveles.mkdir()
+    _escribir_nivel(niveles / "test.json", matriz)
+
+    monkeypatch.setattr(juego, "NIVELES_DIR", niveles)
+    monkeypatch.setattr(juego, "SPRITE_REPOSO", k_gif)
+    monkeypatch.setattr(juego, "SPRITE_CARRERA", k_gif)
+    monkeypatch.setattr(juego, "SPRITE_SALTO", k_gif)
+    monkeypatch.setattr(juego, "SONIDOS_DIR", tmp_path / "sounds")
+
+    partida = juego.Juego("test")
+    assert juego.CLAVE_MARKET_CAR == "2"
+    assert juego.VELOCIDAD_MARKET_CAR < juego.VELOCIDAD_BIPLANO
+    assert partida.capas["main"][0][3] == VACIO
+
+    movil = next(movil for movil in partida.bloques_moviles if movil.clave == "2")
+    assert movil.velocidad == juego.VELOCIDAD_MARKET_CAR
+    x_inicial = movil.x
+    partida._actualizar_bloques_moviles(0.1)
+    assert movil.x == x_inicial + juego.VELOCIDAD_MARKET_CAR * 0.1
 
 
 def test_tile_estatico_gif_animado_se_dibuja(pygame_display, monkeypatch, tmp_path):
