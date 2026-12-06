@@ -21,7 +21,7 @@ Versión actual: **0.9.0**.
 ### Vista previa del nivel
 ![Vista previa del nivel](docs/vista_previa.png)
 
-Las capturas del juego, el editor y la vista previa usan `screen04` para mostrar las
+Las capturas del juego, el editor y la vista previa usan `screen07` para mostrar las
 escaleras decorativas colocadas en la capa `Foreground`.
 
 ## Estructura
@@ -32,7 +32,7 @@ main_editor.py     # editor PyQt6
 assets/fonts/      # fuente PressStart2P del HUD y la ayuda
 assets/sounds/     # efectos de sonido (jump, step, take, loose)
 assets/sprites/    # sprites del juego (K, pelota, suelo, ciudad, escaleras...)
-proyecto.json      # proyecto completo: bloques, pantallas y personaje principal
+Level01.json      # proyecto completo: bloques, pantallas y personaje principal
 niveles/           # espejo de cada pantalla como <nombre>.json
 icon.png           # icono de la app
 resources/         # iconos SVG del editor
@@ -125,8 +125,8 @@ La ventana se titula **Keystone Kappers Tribute - <proyecto sin extensión>**.
   dentro de la franja superior de 32 px.
 - Sonidos desde `assets/sounds/`: salto y pasos al caminar, `take.wav` al recoger y
   `loose.wav` al activar el radio.
-- Colisiones por máscara de píxeles visibles (alpha > 0), tanto para K como para los
-  bloques colisionables y la pelota.
+- Colisiones por máscara de píxeles visibles (alpha > 0) para K, HH, los bloques
+  colisionables y la pelota.
 - La pelota rebota en el suelo, se desplaza a 120 px/s hacia la izquierda y hace wrap
   horizontal.
 - Si K toca la pelota o un biplano, el objeto desaparece, suena `loose.wav` y K queda
@@ -147,7 +147,7 @@ La ventana se titula **Keystone Kappers Tribute - <proyecto sin extensión>**.
 
 ### Pantallas conectadas
 
-El proyecto incluye las pantallas `screen00` a `screen04`, conectadas horizontalmente:
+El proyecto incluye las pantallas `screen00` a `screen07`, conectadas horizontalmente:
 
 | Pantalla | Conexión izquierda | Conexión derecha |
 | --- | --- | --- |
@@ -155,7 +155,10 @@ El proyecto incluye las pantallas `screen00` a `screen04`, conectadas horizontal
 | `screen01` | `screen02` | `screen00` |
 | `screen02` | `screen03` | `screen01` |
 | `screen03` | `screen04` | `screen02` |
-| `screen04` | — | `screen03` |
+| `screen04` | `screen05` | `screen03` |
+| `screen05` | `screen06` | `screen04` |
+| `screen06` | `screen07` | `screen05` |
+| `screen07` | — | `screen06` |
 
 Cuando K cruza un borde, entra por el lado opuesto de la pantalla conectada. Las pantallas
 de destino pueden omitir el bloque K: se conserva el estado de K (posición, velocidad,
@@ -169,7 +172,7 @@ del proyecto activo aparece en la barra de título.
 ### Bloques (ventana emergente)
 
 El botón **Abrir editor de bloques** abre el editor de bloques en una ventana aparte. Allí
-se editan bloques ilimitados en `proyecto.json["bloques"]`: nombre, letra, color, tipo
+se editan bloques ilimitados en `Level01.json["bloques"]`: nombre, letra, color, tipo
 (`Sprite`, `Platform`, `Decorative`, `Teleport`, etc.), colisionable, descripción e imagen
 (`.png`, `.gif`, `.jpeg`). La vista previa muestra el color + letra y, aparte, una
 miniatura de la imagen. La casilla **Redimensionar imagen a 32x32** ajusta la miniatura al
@@ -180,7 +183,9 @@ tamaño de tile. Los teleports se colocan como un bloque más, sin parámetros a
 El botón **Editor de teleports** detecta los bloques llamados/descritos `Teleport` o de
 tipo `Teleport`, y permite crear conexiones entre ellos. Cada conexión une un teleport de
 **salida** con uno de **entrada**; la casilla **Cambiar sentido de la velocidad** invierte
-la dirección de HH al llegar. Las conexiones se guardan en `proyecto.json["teleports"]`.
+la dirección de HH al llegar. Las conexiones se guardan en `Level01.json["teleports"]`.
+La zona de activación de un teleport es todo el rectángulo de su imagen, incluidos los
+píxeles transparentes.
 
 Solo puede existir un bloque de tipo `Player One` en todo el proyecto. Se elige desde
 **Configuración → Personaje principal**.
@@ -210,7 +215,7 @@ Las **Conexiones** se eligen con desplegables dispuestos en cruz alrededor de un
 miniatura de la pantalla actual. La primera opción es **None** (sin conexión); el resto
 son las pantallas guardadas.
 
-Cada pantalla se guarda en `proyecto.json["pantallas"]` y se espeja en
+Cada pantalla se guarda en `Level01.json["pantallas"]` y se espeja en
 `niveles/<nombre>.json`:
 
 ```json
@@ -246,7 +251,7 @@ Cada pantalla se guarda en `proyecto.json["pantallas"]` y se espeja en
 
 - `config.xml` (ignorado por git): geometría de la ventana, tema oscuro, último
   directorio de imágenes, último directorio de proyectos y última pantalla abierta.
-- `proyecto.json`: proyecto completo: bloques, pantallas y personaje principal.
+- `Level01.json`: proyecto completo: bloques, pantallas y personaje principal.
 - `niveles/<nombre>.json`: espejo de las capas de tiles, conexiones y color de fondo de
   cada pantalla.
 

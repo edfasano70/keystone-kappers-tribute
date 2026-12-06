@@ -14,7 +14,7 @@ os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 pygame = importlib.import_module("pygame")
 
 BASE_DIR = Path(__file__).resolve().parent
-PROYECTO_FILE = BASE_DIR / "proyecto.json"
+PROYECTO_FILE = BASE_DIR / "Level01.json"
 NIVELES_DIR = BASE_DIR / "niveles"
 LOGO_FILE = BASE_DIR / "icon.png"
 SONIDOS_DIR = BASE_DIR / "assets" / "sounds"
@@ -1008,19 +1008,34 @@ class Juego:
             return None
         return nombre
 
-    def _teleport_en(self, pantalla: str, fila: int, col: int) -> bool:
+    def _teleport_rect_en(self, pantalla: str, fila: int, col: int) -> pygame.Rect | None:
         estado = self.estados_pantalla.get(pantalla)
         if estado is None:
-            return False
+            return None
         for capa in CAPAS_NIVEL:
             valor = estado.capas[capa][fila][col]
             if valor == VACIO:
                 continue
             clave = CLAVES_BLOQUE[valor]
             bloque = self.bloques.get(clave)
-            if bloque and _es_bloque_teleport(clave, bloque):
-                return True
-        return False
+            if not bloque or not _es_bloque_teleport(clave, bloque):
+                continue
+            preparada = self._superficie_bloque(clave)
+            if preparada is None:
+                return pygame.Rect(
+                    col * TAM_BLOQUE,
+                    fila * TAM_BLOQUE,
+                    TAM_BLOQUE,
+                    TAM_BLOQUE,
+                )
+            imagen, offset = preparada
+            return pygame.Rect(
+                col * TAM_BLOQUE + offset[0],
+                fila * TAM_BLOQUE + offset[1],
+                imagen.get_width(),
+                imagen.get_height(),
+            )
+        return None
 
     def _teleport_para_hh(self) -> tuple[str, int, int, bool] | None:
         if self.hh is None:
@@ -1030,15 +1045,8 @@ class Juego:
             salida = enlace["salida"]
             if salida["pantalla"] != self.hh.pantalla:
                 continue
-            if not self._teleport_en(salida["pantalla"], salida["fila"], salida["col"]):
-                continue
-            rect = pygame.Rect(
-                salida["col"] * TAM_BLOQUE,
-                salida["fila"] * TAM_BLOQUE,
-                TAM_BLOQUE,
-                TAM_BLOQUE,
-            )
-            if not rect_hh.colliderect(rect):
+            rect = self._teleport_rect_en(salida["pantalla"], salida["fila"], salida["col"])
+            if rect is None or not rect_hh.colliderect(rect):
                 continue
             entrada = enlace["entrada"]
             if entrada["pantalla"] not in self.estados_pantalla:
@@ -1091,12 +1099,29 @@ class Juego:
         self._comprobar_colision_hh()
 
     def _comprobar_colision_hh(self) -> None:
-        if self.hh is None or self.hh.pantalla != self.nombre_nivel:
+        if self.hh is None or self.hh.pantalla != self.nombre_nivel or not CLAVE_HH:
             return
-        rect_jugador = pygame.Rect(
-            int(round(self.x)), int(round(self.y)), self.ancho_jugador, self.alto_jugador
-        )
-        if self._rect_hh().colliderect(rect_jugador):
+        preparada = self._superficie_bloque(CLAVE_HH)
+        if preparada is None:
+            rect_jugador = pygame.Rect(
+                int(round(self.x)), int(round(self.y)), self.ancho_jugador, self.alto_jugador
+            )
+            if self._rect_hh().colliderect(rect_jugador):
+                self._terminar_nivel()
+            return
+
+        imagen, offset = preparada
+        if self.hh.direccion < 0:
+            imagen = pygame.transform.flip(imagen, True, False)
+        mascara_hh = pygame.mask.from_surface(imagen, threshold=0)
+        hh_x = int(round(self.hh.x)) + offset[0]
+        hh_y = int(round(self.hh.y)) + offset[1]
+        jugador_x = int(round(self.x)) + self.offset_colision_jugador[0]
+        jugador_y = int(round(self.y)) + self.offset_colision_jugador[1]
+        if (
+            self.mascara_jugador.overlap(mascara_hh, (hh_x - jugador_x, hh_y - jugador_y))
+            is not None
+        ):
             self._terminar_nivel()
 
     def _colision_recogible(self, recogible: Recogible, y: float) -> bool:

@@ -48,7 +48,7 @@ ICONS_DIR = RESOURCES_DIR / "icons"
 LOGO_FILE = BASE_DIR / "icon.png"
 
 CONFIG_FILE = BASE_DIR / "config.xml"
-PROYECTO_FILE = BASE_DIR / "proyecto.json"
+PROYECTO_FILE = BASE_DIR / "Level01.json"
 NIVELES_DIR = BASE_DIR / "niveles"
 
 CONEXIONES = ("izquierda", "derecha", "arriba", "abajo")
@@ -1147,7 +1147,7 @@ class PaletteEditorWidget(QWidget):
 
     def guardar(self) -> None:
         guardar_bloques(self.bloques)
-        self.status.setText("Bloques guardados en proyecto.json")
+        self.status.setText(f"Bloques guardados en {PROYECTO_FILE.name}")
         self.bloques_actualizados.emit()
 
     def recargar(self) -> None:
@@ -1156,7 +1156,7 @@ class PaletteEditorWidget(QWidget):
             self.slot = CLAVES_BLOQUE[0] if CLAVES_BLOQUE else ""
         self._refrescar_slots()
         self._cargar_slot()
-        self.status.setText("Bloques recargados desde proyecto.json")
+        self.status.setText(f"Bloques recargados desde {PROYECTO_FILE.name}")
         self.bloques_actualizados.emit()
 
 
@@ -1654,7 +1654,7 @@ class LevelEditorWidget(QWidget):
 
     def _actualizar_nombre(self) -> None:
         ventana = self.window()
-        nombre = PROYECTO_FILE.name or "proyecto.json"
+        nombre = PROYECTO_FILE.name or "Level01.json"
         if hasattr(ventana, "setWindowTitle"):
             ventana.setWindowTitle(f"{PROGRAM_TITLE} - {nombre}")
 
