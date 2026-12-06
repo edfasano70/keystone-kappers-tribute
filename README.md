@@ -21,6 +21,9 @@ Versión actual: **0.9.0**.
 ### Vista previa del nivel
 ![Vista previa del nivel](docs/vista_previa.png)
 
+Las capturas del juego, el editor y la vista previa usan `screen04` para mostrar las
+escaleras decorativas colocadas en la capa `Foreground`.
+
 ## Estructura
 
 ```
