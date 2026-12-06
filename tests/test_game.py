@@ -28,9 +28,16 @@ def pygame_display():
     pygame.quit()
 
 
-def _escribir_proyecto(bloques):
+def _escribir_proyecto(bloques, teleports=None):
     juego.PROYECTO_FILE.write_text(
-        json.dumps({"bloques": bloques, "pantallas": [], "personaje_principal": ""}),
+        json.dumps(
+            {
+                "bloques": bloques,
+                "pantallas": [],
+                "personaje_principal": "",
+                "teleports": teleports or [],
+            }
+        ),
         encoding="utf-8",
     )
 
@@ -326,6 +333,203 @@ def test_market_car_se_mueve_mas_lento(pygame_display, monkeypatch, tmp_path):
     x_inicial = movil.x
     partida._actualizar_bloques_moviles(0.1)
     assert movil.x == x_inicial + juego.VELOCIDAD_MARKET_CAR * 0.1
+
+
+def test_hh_avanza_y_termina_nivel_al_tocar_k(pygame_display, monkeypatch, tmp_path):
+    k_gif = _crear_gif(tmp_path / "k.gif", tamano=(32, 64))
+    hh_gif = _crear_gif(tmp_path / "harry.gif", tamano=(32, 64))
+    bloques = {
+        "1": {
+            "letra": "K",
+            "tipo": "Player One",
+            "color": [255, 0, 0],
+            "imagen": str(k_gif),
+            "redimensionar": False,
+            "colisionable": True,
+        },
+        "2": {
+            "letra": "HH",
+            "tipo": "Enemy",
+            "descripcion": "Harry Hooligan",
+            "color": [30, 30, 60],
+            "imagen": str(hh_gif),
+            "redimensionar": False,
+            "colisionable": False,
+        },
+    }
+    _escribir_proyecto(bloques)
+
+    matriz = [[VACIO for _ in range(COLS)] for _ in range(FILAS)]
+    matriz[0][0] = 1
+    matriz[0][2] = 2
+    niveles = tmp_path / "niveles"
+    niveles.mkdir()
+    _escribir_nivel(niveles / "test.json", matriz)
+
+    monkeypatch.setattr(juego, "NIVELES_DIR", niveles)
+    monkeypatch.setattr(juego, "SPRITE_REPOSO", k_gif)
+    monkeypatch.setattr(juego, "SPRITE_CARRERA", k_gif)
+    monkeypatch.setattr(juego, "SPRITE_SALTO", k_gif)
+    monkeypatch.setattr(juego, "SONIDOS_DIR", tmp_path / "sounds")
+
+    partida = juego.Juego("test")
+    assert partida.hh is not None
+    assert (partida.hh.pantalla, partida.hh.x, partida.hh.y) == ("test", 64.0, 0.0)
+    assert partida.capas["main"][0][2] == VACIO
+
+    partida._actualizar_hh(0.1)
+    assert partida.hh.x == 64.0 + juego.VELOCIDAD_HH * 0.1
+
+    partida.hh.x = juego.ANCHO - 32
+    partida._actualizar_hh(0.0)
+    assert partida.hh.x == juego.ANCHO - 32
+
+    partida.hh.x = partida.x
+    partida.hh.y = partida.y
+    partida.tiempo_restante = 10.2
+    partida.puntuacion = 0
+    partida._actualizar_hh(0.0)
+
+    assert partida.juego_terminado is True
+    assert partida.nivel_completado is True
+    assert partida.puntuacion == 1100
+
+
+def test_hh_teleport_y_bordes(pygame_display, monkeypatch, tmp_path):
+    k_gif = _crear_gif(tmp_path / "k.gif", tamano=(32, 64))
+    hh_gif = _crear_gif(tmp_path / "harry.gif", tamano=(32, 64))
+    bloques = {
+        "1": {
+            "letra": "K",
+            "tipo": "Player One",
+            "color": [255, 0, 0],
+            "imagen": str(k_gif),
+            "redimensionar": False,
+            "colisionable": True,
+        },
+        "2": {
+            "letra": "HH",
+            "tipo": "Enemy",
+            "descripcion": "Harry Hooligan",
+            "color": [30, 30, 60],
+            "imagen": str(hh_gif),
+            "redimensionar": False,
+            "colisionable": False,
+        },
+        "3": {
+            "letra": "T",
+            "tipo": "Sprite",
+            "descripcion": "Teleport",
+            "color": [90, 0, 90],
+            "imagen": "",
+            "redimensionar": False,
+            "colisionable": False,
+        },
+    }
+    _escribir_proyecto(
+        bloques,
+        teleports=[
+            {
+                "salida": {"pantalla": "test", "fila": 0, "col": 4},
+                "entrada": {"pantalla": "destino", "fila": 4, "col": 5},
+                "cambiar_sentido": True,
+            }
+        ],
+    )
+
+    matriz = [[VACIO for _ in range(COLS)] for _ in range(FILAS)]
+    matriz[0][0] = 1
+    matriz[0][2] = 2
+    matriz[0][4] = 3
+    vacia = [[VACIO for _ in range(COLS)] for _ in range(FILAS)]
+    niveles = tmp_path / "niveles"
+    niveles.mkdir()
+    _escribir_nivel(niveles / "test.json", matriz, nombre="test")
+    _escribir_nivel(
+        niveles / "destino.json",
+        vacia,
+        nombre="destino",
+        conexiones={"izquierda": "origen"},
+    )
+
+    monkeypatch.setattr(juego, "NIVELES_DIR", niveles)
+    monkeypatch.setattr(juego, "SPRITE_REPOSO", k_gif)
+    monkeypatch.setattr(juego, "SPRITE_CARRERA", k_gif)
+    monkeypatch.setattr(juego, "SPRITE_SALTO", k_gif)
+    monkeypatch.setattr(juego, "SONIDOS_DIR", tmp_path / "sounds")
+
+    partida = juego.Juego("test")
+    partida._actualizar_hh(0.8)
+    assert partida.hh.pantalla == "destino"
+    assert (partida.hh.x, partida.hh.y) == (160.0, 128.0)
+    assert partida.hh.direccion == -1
+    assert partida.hh_cooldown == juego.HH_TELEPORT_COOLDOWN
+
+    partida._actualizar_hh(0.1)
+    assert partida.hh.x == 160.0 - juego.VELOCIDAD_HH * 0.1
+
+
+def test_hh_usa_conexion_derecha(pygame_display, monkeypatch, tmp_path):
+    k_gif = _crear_gif(tmp_path / "k.gif", tamano=(32, 64))
+    hh_gif = _crear_gif(tmp_path / "harry.gif", tamano=(32, 64))
+    bloques = {
+        "1": {
+            "letra": "K",
+            "tipo": "Player One",
+            "color": [255, 0, 0],
+            "imagen": str(k_gif),
+            "redimensionar": False,
+            "colisionable": True,
+        },
+        "2": {
+            "letra": "HH",
+            "tipo": "Enemy",
+            "descripcion": "Harry Hooligan",
+            "color": [30, 30, 60],
+            "imagen": str(hh_gif),
+            "redimensionar": False,
+            "colisionable": False,
+        },
+    }
+    _escribir_proyecto(bloques)
+
+    origen = [[VACIO for _ in range(COLS)] for _ in range(FILAS)]
+    origen[0][0] = 1
+    origen[0][2] = 2
+    vacia = [[VACIO for _ in range(COLS)] for _ in range(FILAS)]
+    niveles = tmp_path / "niveles_borde"
+    niveles.mkdir()
+    _escribir_nivel(
+        niveles / "origen.json",
+        origen,
+        nombre="origen",
+        conexiones={"derecha": "destino"},
+    )
+    _escribir_nivel(
+        niveles / "destino.json",
+        vacia,
+        nombre="destino",
+        conexiones={"izquierda": "origen"},
+    )
+
+    monkeypatch.setattr(juego, "NIVELES_DIR", niveles)
+    monkeypatch.setattr(juego, "SPRITE_REPOSO", k_gif)
+    monkeypatch.setattr(juego, "SPRITE_CARRERA", k_gif)
+    monkeypatch.setattr(juego, "SPRITE_SALTO", k_gif)
+    monkeypatch.setattr(juego, "SONIDOS_DIR", tmp_path / "sounds")
+
+    partida = juego.Juego("origen")
+    assert partida.hh.pantalla == "origen"
+    partida.hh.x = juego.ANCHO - 32
+    partida._actualizar_hh(0.1)
+    assert partida.hh.pantalla == "destino"
+    assert partida.hh.x == 0.0
+
+    partida.hh.direccion = -1
+    partida.hh.x = 0.0
+    partida._actualizar_hh(0.1)
+    assert partida.hh.pantalla == "origen"
+    assert partida.hh.x == juego.ANCHO - 32
 
 
 def test_tile_estatico_gif_animado_se_dibuja(pygame_display, monkeypatch, tmp_path):

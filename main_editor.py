@@ -27,6 +27,7 @@ from PyQt6.QtWidgets import (
     QInputDialog,
     QLabel,
     QLineEdit,
+    QListWidget,
     QMainWindow,
     QMessageBox,
     QPushButton,
@@ -38,7 +39,7 @@ from PyQt6.QtWidgets import (
 PROGRAM_NAME = "kkle"
 PROGRAM_TITLE = "Keystone Kappers Level Editor"
 ABOUT_TITLE = "Keystone Kappers\nEditor de Niveles"
-PROGRAM_VERSION = "0.8.7"
+PROGRAM_VERSION = "0.9.0"
 PROGRAM_DESCRIPTION = "Editor de niveles para Keystone Kappers Tribute"
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -76,6 +77,7 @@ TIPOS_BLOQUE = [
     "Enemy",
     "Collectible",
     "Trigger",
+    "Teleport",
     "Hazard",
     "Player One",
 ]
@@ -85,6 +87,16 @@ TIPO_DEFAULT = TIPOS_BLOQUE[0]
 def iniciales_bloque(nombre: str) -> str:
     partes = [parte for parte in nombre.split() if parte]
     return "".join(parte[0].upper() for parte in partes) or "?"
+
+
+def _es_bloque_teleport(clave: object, bloque: dict) -> bool:
+    if not isinstance(bloque, dict):
+        return False
+    if bloque.get("tipo") == "Teleport":
+        return True
+    if str(bloque.get("descripcion", "")).strip().lower() == "teleport":
+        return True
+    return str(clave).strip().lower() == "teleport"
 
 
 def _bloque_default(nombre: str) -> dict:
@@ -197,7 +209,44 @@ def _leer_json(ruta: Path):
 
 
 def _proyecto_vacio() -> dict:
-    return {"bloques": {}, "pantallas": [], "personaje_principal": ""}
+    return {"bloques": {}, "pantallas": [], "personaje_principal": "", "teleports": []}
+
+
+def _normalizar_teleport_punto(datos) -> dict | None:
+    if not isinstance(datos, dict):
+        return None
+    pantalla = datos.get("pantalla", "")
+    if not isinstance(pantalla, str) or not pantalla.strip():
+        return None
+    try:
+        fila = int(datos.get("fila", 0))
+        col = int(datos.get("col", 0))
+    except (TypeError, ValueError):
+        return None
+    if not (0 <= fila < FILAS and 0 <= col < COLS):
+        return None
+    return {"pantalla": pantalla.strip(), "fila": fila, "col": col}
+
+
+def _normalizar_teleports(datos) -> list[dict]:
+    if not isinstance(datos, list):
+        return []
+    enlaces = []
+    for item in datos:
+        if not isinstance(item, dict):
+            continue
+        salida = _normalizar_teleport_punto(item.get("salida"))
+        entrada = _normalizar_teleport_punto(item.get("entrada"))
+        if salida is None or entrada is None:
+            continue
+        enlaces.append(
+            {
+                "salida": salida,
+                "entrada": entrada,
+                "cambiar_sentido": _a_bool(item.get("cambiar_sentido", False)),
+            }
+        )
+    return enlaces
 
 
 def migrar_proyecto() -> dict:
@@ -230,6 +279,9 @@ def cargar_proyecto() -> dict:
             personaje = datos.get("personaje_principal")
             if isinstance(personaje, str):
                 proyecto["personaje_principal"] = personaje.strip()
+            teleports = datos.get("teleports")
+            if isinstance(teleports, list):
+                proyecto["teleports"] = _normalizar_teleports(teleports)
             return proyecto
     return migrar_proyecto()
 
@@ -241,6 +293,7 @@ def guardar_proyecto(proyecto: dict) -> Path:
             _normalizar_pantalla(p) for p in proyecto.get("pantallas", []) if isinstance(p, dict)
         ],
         "personaje_principal": str(proyecto.get("personaje_principal", "")),
+        "teleports": _normalizar_teleports(proyecto.get("teleports", [])),
     }
     PROYECTO_FILE.parent.mkdir(parents=True, exist_ok=True)
     with open(PROYECTO_FILE, "w", encoding="utf-8") as f:
@@ -297,7 +350,7 @@ def _matriz_valida(data) -> bool:
         if not isinstance(fila, list) or len(fila) != COLS:
             return False
         for valor in fila:
-            if not isinstance(valor, int) or not (VACIO <= valor < max(len(CLAVES_BLOQUE), 16)):
+            if not isinstance(valor, int) or valor < VACIO:
                 return False
     return True
 
@@ -510,7 +563,7 @@ class HelpDialog(QDialog):
         super().__init__(parent)
         self.setWindowTitle("Instrucciones")
         self.setWindowIcon(_logo_icon())
-        self.setFixedSize(390, 260)
+        self.setFixedSize(390, 300)
         self.setWindowFlags(self.windowFlags() & ~Qt.WindowType.WindowContextHelpButtonHint)
 
         layout = QVBoxLayout(self)
@@ -521,10 +574,11 @@ class HelpDialog(QDialog):
         layout.addWidget(title_label)
 
         instructions = (
-            "1. Usa la pestaña <b>Bloques</b> para añadir bloques y elegir su color.<br>"
-            "2. Usa la pestaña <b>Nivel</b> para pintar el mapa y gestionar pantallas.<br>"
-            "3. Usa <b>Configuración &rarr; Personaje principal</b> para elegir el jugador.<br>"
-            "4. Usa <b>Ver &rarr; Alternar modo oscuro/claro</b> para cambiar el tema."
+            "1. Abre el <b>editor de bloques</b> para crear bloques y elegir su color.<br>"
+            "2. Pinta el mapa y gestiona pantallas en la ventana principal.<br>"
+            "3. Usa el <b>editor de teleports</b> para conectar salidas y entradas.<br>"
+            "4. Usa <b>Configuración &rarr; Personaje principal</b> para elegir el jugador.<br>"
+            "5. Usa <b>Ver &rarr; Alternar modo oscuro/claro</b> para cambiar el tema."
         )
         text_label = QLabel(instructions)
         text_label.setFont(QFont("Arial", 9))
@@ -540,6 +594,184 @@ class HelpDialog(QDialog):
 
         if dark_mode:
             self.setStyleSheet(DARK_STYLE)
+
+
+class TeleportEditorDialog(QDialog):
+    """Conecta teleports de salida con teleports de entrada."""
+
+    def __init__(self, parent=None) -> None:
+        super().__init__(parent)
+        self.setWindowTitle("Editor de teleports")
+        self.setWindowIcon(_logo_icon())
+        self.resize(780, 560)
+        self.proyecto = _proyecto_vacio()
+        self.ubicaciones: list[dict] = []
+        self.enlaces: list[dict] = []
+        self._build_ui()
+        self.recargar()
+
+    def _build_ui(self) -> None:
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(16, 16, 16, 16)
+
+        ayuda = QLabel(
+            "Cada conexión une un teleport de salida con uno de entrada. "
+            "Marca «Cambiar sentido» para invertir la dirección de HH al llegar."
+        )
+        ayuda.setWordWrap(True)
+        layout.addWidget(ayuda)
+
+        layout.addWidget(QLabel("Conexiones:"))
+        self.lista = QListWidget()
+        layout.addWidget(self.lista)
+
+        form = QGridLayout()
+        form.addWidget(QLabel("Salida"), 0, 0)
+        self.salida_selector = QComboBox()
+        form.addWidget(self.salida_selector, 0, 1)
+        form.addWidget(QLabel("Entrada"), 1, 0)
+        self.entrada_selector = QComboBox()
+        form.addWidget(self.entrada_selector, 1, 1)
+        self.cambiar_sentido_check = QCheckBox("Cambiar sentido de la velocidad")
+        form.addWidget(self.cambiar_sentido_check, 2, 0, 1, 2)
+        layout.addLayout(form)
+
+        botones = QHBoxLayout()
+        agregar = QPushButton("Añadir conexión")
+        agregar.clicked.connect(self._agregar)
+        eliminar = QPushButton("Eliminar seleccionada")
+        eliminar.clicked.connect(self._eliminar)
+        guardar = QPushButton(_icon("save"), "Guardar")
+        guardar.clicked.connect(self._guardar)
+        cerrar = QPushButton("Cerrar")
+        cerrar.clicked.connect(self.close)
+        botones.addWidget(agregar)
+        botones.addWidget(eliminar)
+        botones.addStretch()
+        botones.addWidget(guardar)
+        botones.addWidget(cerrar)
+        layout.addLayout(botones)
+
+        self.status = QLabel("")
+        self.status.setWordWrap(True)
+        layout.addWidget(self.status)
+
+    def _buscar_ubicaciones(self) -> list[dict]:
+        claves = list(self.proyecto.get("bloques", {}).keys())
+        bloques = self.proyecto.get("bloques", {})
+        teleport_keys = {
+            clave for clave, bloque in bloques.items() if _es_bloque_teleport(clave, bloque)
+        }
+        ubicaciones: dict[tuple[str, int, int], dict] = {}
+        for pantalla in self.proyecto.get("pantallas", []):
+            nombre = str(pantalla.get("nombre", ""))
+            capas = pantalla.get("capas", {})
+            for capa in CAPAS_NIVEL:
+                matriz = capas.get(capa, [])
+                for fila, fila_datos in enumerate(matriz):
+                    for col, valor in enumerate(fila_datos):
+                        if not isinstance(valor, int) or not (0 <= valor < len(claves)):
+                            continue
+                        if claves[valor] not in teleport_keys:
+                            continue
+                        ubicaciones[(nombre, fila, col)] = {
+                            "pantalla": nombre,
+                            "fila": fila,
+                            "col": col,
+                        }
+        return [ubicaciones[clave] for clave in sorted(ubicaciones)]
+
+    @staticmethod
+    def _etiqueta(ubicacion: dict) -> str:
+        return f"{ubicacion['pantalla']} · fila {ubicacion['fila']} · col {ubicacion['col']}"
+
+    def _llenar_selector(self, combo: QComboBox) -> None:
+        combo.blockSignals(True)
+        combo.clear()
+        for ubicacion in self.ubicaciones:
+            combo.addItem(self._etiqueta(ubicacion), ubicacion)
+        combo.blockSignals(False)
+
+    def recargar(self) -> None:
+        self.proyecto = cargar_proyecto()
+        self.ubicaciones = self._buscar_ubicaciones()
+        self.enlaces = [
+            {
+                "salida": dict(enlace["salida"]),
+                "entrada": dict(enlace["entrada"]),
+                "cambiar_sentido": bool(enlace["cambiar_sentido"]),
+            }
+            for enlace in self.proyecto.get("teleports", [])
+        ]
+        self._llenar_selector(self.salida_selector)
+        self._llenar_selector(self.entrada_selector)
+        self._refrescar_lista()
+        if not self.ubicaciones:
+            self.status.setText(
+                "No hay bloques de tipo Teleport. Colócalos en el editor de niveles."
+            )
+        else:
+            self.status.setText(f"{len(self.ubicaciones)} teleport(s) encontrados.")
+
+    def _refrescar_lista(self) -> None:
+        self.lista.clear()
+        for enlace in self.enlaces:
+            texto = f"{self._etiqueta(enlace['salida'])} → {self._etiqueta(enlace['entrada'])}"
+            if enlace["cambiar_sentido"]:
+                texto += "  [cambia sentido]"
+            self.lista.addItem(texto)
+
+    def _agregar(self) -> None:
+        salida = self.salida_selector.currentData()
+        entrada = self.entrada_selector.currentData()
+        if not salida or not entrada:
+            QMessageBox.information(self, "Editor de teleports", "No hay teleports disponibles.")
+            return
+        if salida == entrada:
+            QMessageBox.warning(
+                self, "Conexión inválida", "La salida y la entrada deben ser distintas."
+            )
+            return
+        if any(enlace["salida"] == salida for enlace in self.enlaces):
+            QMessageBox.warning(
+                self, "Conexión existente", "Ese teleport de salida ya tiene conexión."
+            )
+            return
+        self.enlaces.append(
+            {
+                "salida": dict(salida),
+                "entrada": dict(entrada),
+                "cambiar_sentido": self.cambiar_sentido_check.isChecked(),
+            }
+        )
+        self._refrescar_lista()
+        self.status.setText(f"Conexión añadida ({len(self.enlaces)}).")
+
+    def _eliminar(self) -> None:
+        fila = self.lista.currentRow()
+        if fila < 0:
+            return
+        del self.enlaces[fila]
+        self._refrescar_lista()
+        self.status.setText(f"Conexión eliminada ({len(self.enlaces)}).")
+
+    def _guardar(self) -> None:
+        proyecto = cargar_proyecto()
+        proyecto["teleports"] = [
+            {
+                "salida": dict(enlace["salida"]),
+                "entrada": dict(enlace["entrada"]),
+                "cambiar_sentido": bool(enlace["cambiar_sentido"]),
+            }
+            for enlace in self.enlaces
+        ]
+        try:
+            guardar_proyecto(proyecto)
+        except OSError as error:
+            QMessageBox.warning(self, "No se pudo guardar", str(error))
+            return
+        self.proyecto = proyecto
+        self.status.setText("Conexiones de teleport guardadas.")
 
 
 class PaletteEditorWidget(QWidget):
@@ -1121,6 +1353,7 @@ class LevelEditorWidget(QWidget):
 
     proyecto_cargado = pyqtSignal()
     editar_bloques = pyqtSignal()
+    editar_teleports = pyqtSignal()
 
     def __init__(
         self,
@@ -1280,6 +1513,9 @@ class LevelEditorWidget(QWidget):
         abrir_editor_btn = QPushButton(_icon("edit"), "Abrir editor de bloques")
         abrir_editor_btn.clicked.connect(self.editar_bloques.emit)
         controles.addWidget(abrir_editor_btn)
+        teleports_btn = QPushButton("Editor de teleports")
+        teleports_btn.clicked.connect(self.editar_teleports.emit)
+        controles.addWidget(teleports_btn)
         controles.addStretch()
         layout.addLayout(controles)
 
@@ -1707,10 +1943,12 @@ class MainWindow(QMainWindow):
         self.palette_editor = PaletteEditorWidget()
         self.palette_editor.ventana_principal = self
         self.bloques_dialog: QDialog | None = None
+        self.teleports_dialog: TeleportEditorDialog | None = None
         self.level_editor = LevelEditorWidget(nombre_inicial=self.last_level)
         self.palette_editor.bloques_actualizados.connect(self.level_editor.recargar_bloques)
         self.level_editor.proyecto_cargado.connect(self.palette_editor.recargar)
         self.level_editor.editar_bloques.connect(self.abrir_editor_bloques)
+        self.level_editor.editar_teleports.connect(self.abrir_editor_teleports)
         self.setCentralWidget(self.level_editor)
         self.level_editor._actualizar_nombre()
 
@@ -1725,6 +1963,14 @@ class MainWindow(QMainWindow):
         self.bloques_dialog.show()
         self.bloques_dialog.raise_()
         self.bloques_dialog.activateWindow()
+
+    def abrir_editor_teleports(self) -> None:
+        if self.teleports_dialog is None:
+            self.teleports_dialog = TeleportEditorDialog(self)
+        self.teleports_dialog.recargar()
+        self.teleports_dialog.show()
+        self.teleports_dialog.raise_()
+        self.teleports_dialog.activateWindow()
 
     def _scroll(self, widget: QWidget) -> QScrollArea:
         area = QScrollArea()

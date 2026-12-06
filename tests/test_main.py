@@ -108,6 +108,35 @@ def test_palette_has_16_hex_blocks(qapp):
         assert bloque["redimensionar"] is False
 
 
+def test_cargar_proyecto_conserva_indices_altos(qapp, monkeypatch):
+    vacia = [[main.VACIO for _ in range(main.COLS)] for _ in range(main.FILAS)]
+    matriz = [fila[:] for fila in vacia]
+    matriz[0][0] = 16
+    proyecto = {
+        "bloques": {str(indice): {} for indice in range(17)},
+        "pantallas": [
+            {
+                "nombre": "alta",
+                "capas": {
+                    "background": [fila[:] for fila in vacia],
+                    "main": matriz,
+                    "foreground": [fila[:] for fila in vacia],
+                },
+                "conexiones": {},
+                "fondo": [0, 0, 0],
+            }
+        ],
+        "personaje_principal": "",
+        "teleports": [],
+    }
+    main.PROYECTO_FILE.write_text(json.dumps(proyecto), encoding="utf-8")
+    monkeypatch.setattr(main, "CLAVES_BLOQUE", [])
+
+    cargado = main.cargar_proyecto()
+
+    assert cargado["pantallas"][0]["capas"]["main"][0][0] == 16
+
+
 def test_palette_tipo_y_colisionable_persist(qapp, tmp_path):
     window = MainWindow()
     palette = window.palette_editor
@@ -130,6 +159,89 @@ def test_palette_tipo_y_colisionable_persist(qapp, tmp_path):
     assert recargados[palette.slot]["colisionable"] is True
     assert recargados[palette.slot]["descripcion"] == "Enemigo que patrulla"
     assert recargados[palette.slot]["redimensionar"] is True
+
+
+def test_editor_teleports_crea_conexion(qapp):
+    vacia = [[main.VACIO for _ in range(main.COLS)] for _ in range(main.FILAS)]
+    matriz_uno = [fila[:] for fila in vacia]
+    matriz_dos = [fila[:] for fila in vacia]
+    matriz_uno[1][1] = 0
+    matriz_dos[2][2] = 1
+    proyecto = {
+        "bloques": {
+            "T1": {
+                "letra": "T1",
+                "color": [90, 0, 90],
+                "tipo": "Sprite",
+                "colisionable": False,
+                "imagen": "",
+                "descripcion": "Teleport",
+                "redimensionar": False,
+            },
+            "T2": {
+                "letra": "T2",
+                "color": [0, 90, 90],
+                "tipo": "Teleport",
+                "colisionable": False,
+                "imagen": "",
+                "descripcion": "",
+                "redimensionar": False,
+            },
+        },
+        "pantallas": [
+            {
+                "nombre": "uno",
+                "capas": {
+                    "background": [fila[:] for fila in vacia],
+                    "main": matriz_uno,
+                    "foreground": [fila[:] for fila in vacia],
+                },
+                "conexiones": {},
+                "fondo": [0, 0, 0],
+            },
+            {
+                "nombre": "dos",
+                "capas": {
+                    "background": [fila[:] for fila in vacia],
+                    "main": matriz_dos,
+                    "foreground": [fila[:] for fila in vacia],
+                },
+                "conexiones": {},
+                "fondo": [0, 0, 0],
+            },
+        ],
+        "personaje_principal": "",
+        "teleports": [],
+    }
+    main.guardar_proyecto(proyecto)
+
+    dialog = main.TeleportEditorDialog()
+    assert dialog.salida_selector.count() == 2
+    salida = next(
+        indice
+        for indice in range(dialog.salida_selector.count())
+        if dialog.salida_selector.itemData(indice)["pantalla"] == "uno"
+    )
+    entrada = next(
+        indice
+        for indice in range(dialog.entrada_selector.count())
+        if dialog.entrada_selector.itemData(indice)["pantalla"] == "dos"
+    )
+    dialog.salida_selector.setCurrentIndex(salida)
+    dialog.entrada_selector.setCurrentIndex(entrada)
+    dialog.cambiar_sentido_check.setChecked(True)
+    dialog._agregar()
+    assert len(dialog.enlaces) == 1
+    dialog._guardar()
+
+    recargado = main.cargar_proyecto()
+    assert recargado["teleports"] == [
+        {
+            "salida": {"pantalla": "uno", "fila": 1, "col": 1},
+            "entrada": {"pantalla": "dos", "fila": 2, "col": 2},
+            "cambiar_sentido": True,
+        }
+    ]
 
 
 def test_level_starts_empty_and_paints_hex_block(qapp):

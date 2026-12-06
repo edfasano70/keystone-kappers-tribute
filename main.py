@@ -40,8 +40,11 @@ VALOR_PELOTA = 2
 CLAVE_PELOTA = CLAVES_BLOQUE[VALOR_PELOTA]
 CLAVE_BIPLANO = CLAVES_BLOQUE[8]
 CLAVE_MARKET_CAR = ""
+CLAVE_HH = ""
 VELOCIDAD_BIPLANO = 250.0
 VELOCIDAD_MARKET_CAR = 150.0
+VELOCIDAD_HH = 75.0
+HH_TELEPORT_COOLDOWN = 0.5
 CLAVE_RADIO = CLAVES_BLOQUE[11]
 CLAVES_RECOGIBLES = (CLAVES_BLOQUE[9], CLAVES_BLOQUE[10], CLAVE_RADIO)
 CLAVE_FINISH = CLAVES_BLOQUE[14]
@@ -72,7 +75,7 @@ FONT_PATH = BASE_DIR / "assets" / "fonts" / "PressStart2P-vaV7.ttf"
 COLOR_FONDO_INICIAL = (50, 205, 50)
 COLOR_BARRAS = (0, 0, 0)
 
-VELOCIDAD = 200.0
+VELOCIDAD = 225.0
 GRAVEDAD = 1200.0
 ALTURA_SALTO = 64.0
 VELOCIDAD_SALTO = math.sqrt(2.0 * GRAVEDAD * ALTURA_SALTO)
@@ -123,12 +126,16 @@ def _normalizar_bloque(clave: str, datos) -> dict:
     tipo = datos.get("tipo", "")
     if not isinstance(tipo, str):
         tipo = ""
+    descripcion = datos.get("descripcion", "")
+    if not isinstance(descripcion, str):
+        descripcion = ""
     return {
         "letra": letra,
         "color": color,
         "tipo": tipo,
         "colisionable": _a_bool(datos.get("colisionable", False)),
         "imagen": imagen,
+        "descripcion": descripcion,
         "redimensionar": _a_bool(datos.get("redimensionar", False)),
     }
 
@@ -143,8 +150,8 @@ def _ordenar_claves_bloques(bloques: dict[str, dict]) -> list[str]:
 
 
 def _resolver_claves_especiales(bloques: dict[str, dict]) -> None:
-    global CLAVE_PELOTA, CLAVE_BIPLANO, CLAVE_MARKET_CAR, CLAVE_RADIO, CLAVES_RECOGIBLES
-    global CLAVE_FINISH
+    global CLAVE_PELOTA, CLAVE_BIPLANO, CLAVE_MARKET_CAR, CLAVE_HH, CLAVE_RADIO
+    global CLAVES_RECOGIBLES, CLAVE_FINISH
 
     def buscar(palabras: tuple[str, ...], imagenes: tuple[str, ...] = ()) -> str:
         for clave, bloque in bloques.items():
@@ -164,6 +171,10 @@ def _resolver_claves_especiales(bloques: dict[str, dict]) -> None:
     CLAVE_PELOTA = buscar(("pelota", "ball"), ("ball.gif",)) or por_indice(2)
     CLAVE_BIPLANO = buscar(("biplano", "plane"), ("biplane.gif",)) or por_indice(8)
     CLAVE_MARKET_CAR = buscar(("market car", "market", "coche"), ("market_car.gif",))
+    CLAVE_HH = buscar(("harry", "hooligan"), ("harry.gif",)) or next(
+        (clave for clave in bloques if clave.strip().lower() in {"hh", "harry hooligan"}),
+        "",
+    )
     CLAVE_RADIO = buscar(("radio",), ("radio.gif",)) or por_indice(11)
     suitcase = buscar(("suitcase", "maleta"), ("suitcase.gif",)) or por_indice(9)
     bolsa = buscar(("bag of gold", "bolsa", "gold", "oro"), ("bagofgold.gif",)) or por_indice(10)
@@ -187,6 +198,60 @@ def cargar_bloques() -> dict[str, dict]:
     CLAVES_BLOQUE = _ordenar_claves_bloques(bloques)
     _resolver_claves_especiales(bloques)
     return bloques
+
+
+def _es_bloque_teleport(clave: object, bloque: dict) -> bool:
+    if not isinstance(bloque, dict):
+        return False
+    if bloque.get("tipo") == "Teleport":
+        return True
+    if str(bloque.get("descripcion", "")).strip().lower() == "teleport":
+        return True
+    return str(clave).strip().lower() == "teleport"
+
+
+def _normalizar_teleport_punto(datos) -> dict | None:
+    if not isinstance(datos, dict):
+        return None
+    pantalla = datos.get("pantalla", "")
+    if not isinstance(pantalla, str) or not pantalla.strip():
+        return None
+    try:
+        fila = int(datos.get("fila", 0))
+        col = int(datos.get("col", 0))
+    except (TypeError, ValueError):
+        return None
+    if not (0 <= fila < FILAS and 0 <= col < COLS):
+        return None
+    return {"pantalla": pantalla.strip(), "fila": fila, "col": col}
+
+
+def _normalizar_teleports(datos) -> list[dict]:
+    if not isinstance(datos, list):
+        return []
+    enlaces = []
+    for item in datos:
+        if not isinstance(item, dict):
+            continue
+        salida = _normalizar_teleport_punto(item.get("salida"))
+        entrada = _normalizar_teleport_punto(item.get("entrada"))
+        if salida is None or entrada is None:
+            continue
+        enlaces.append(
+            {
+                "salida": salida,
+                "entrada": entrada,
+                "cambiar_sentido": _a_bool(item.get("cambiar_sentido", False)),
+            }
+        )
+    return enlaces
+
+
+def cargar_teleports() -> list[dict]:
+    datos = _leer_json(PROYECTO_FILE)
+    if not isinstance(datos, dict):
+        return []
+    return _normalizar_teleports(datos.get("teleports", []))
 
 
 def _matriz_vacia() -> list[list[int]]:
@@ -380,6 +445,14 @@ class Pelota:
 
 
 @dataclass
+class ActorHH:
+    pantalla: str
+    x: float
+    y: float
+    direccion: int = 1
+
+
+@dataclass
 class BloqueMovil:
     clave: str
     capa: str
@@ -422,11 +495,14 @@ class Juego:
         self.nombre_nivel = nombre_nivel
         self.nombre_inicial = nombre_nivel
         self.bloques = cargar_bloques()
+        self.teleports = cargar_teleports()
         nivel = cargar_nivel(nombre_nivel)
         self.capas = nivel["capas"]
         self.conexiones = nivel["conexiones"]
         self.color_fondo = nivel["fondo"]
         self.clave_jugador = ""
+        self.hh: ActorHH | None = None
+        self.hh_cooldown = 0.0
         self.x = 0
         self.y = 0
         self._buscar_jugador()
@@ -616,6 +692,7 @@ class Juego:
     def _crear_estado_pantalla(self, nombre: str) -> EstadoPantalla:
         nivel = cargar_nivel(nombre)
         capas = nivel["capas"]
+        self._extraer_hh(nombre, capas)
         inicio_k = self._extraer_jugador(capas)
         recogibles, pelotas, bloques_moviles = self._extraer_objetos(capas)
         estado = EstadoPantalla(
@@ -688,6 +765,24 @@ class Juego:
                         self.x = col * TAM_BLOQUE
                         self.y = fila * TAM_BLOQUE
                         return
+
+    def _extraer_hh(self, nombre_pantalla: str, capas: dict[str, list[list[int]]]) -> None:
+        if not CLAVE_HH:
+            return
+        for capa in CAPAS_NIVEL:
+            matriz = capas[capa]
+            for fila in range(FILAS):
+                for col in range(COLS):
+                    valor = matriz[fila][col]
+                    if valor == VACIO or CLAVES_BLOQUE[valor] != CLAVE_HH:
+                        continue
+                    if self.hh is None:
+                        self.hh = ActorHH(
+                            pantalla=nombre_pantalla,
+                            x=float(col * TAM_BLOQUE),
+                            y=float(fila * TAM_BLOQUE),
+                        )
+                    matriz[fila][col] = VACIO
 
     def _conexion_destino(self, lado: str) -> str | None:
         nombre = self.conexiones.get(lado, "")
@@ -883,6 +978,126 @@ class Juego:
             if movil.x >= ANCHO:
                 movil.x -= ANCHO
         self._actualizar_mascara_moviles()
+
+    def _tamano_hh(self) -> tuple[int, int, tuple[int, int]]:
+        preparada = self._superficie_bloque(CLAVE_HH) if CLAVE_HH else None
+        if preparada is not None:
+            imagen, offset = preparada
+            return imagen.get_width(), imagen.get_height(), offset
+        return TAM_BLOQUE, TAM_BLOQUE * 2, (0, 0)
+
+    def _rect_hh(self) -> pygame.Rect:
+        ancho, alto, offset = self._tamano_hh()
+        return pygame.Rect(
+            int(round(self.hh.x)) + offset[0],
+            int(round(self.hh.y)) + offset[1],
+            ancho,
+            alto,
+        )
+
+    def _conexion_destino_pantalla(self, pantalla: str, lado: str) -> str | None:
+        estado = self.estados_pantalla.get(pantalla)
+        if estado is None:
+            return None
+        nombre = estado.conexiones.get(lado, "")
+        if not nombre or nombre != nombre.strip():
+            return None
+        if nombre.startswith(".") or set(nombre) & {"/", "\\"}:
+            return None
+        if nombre not in self.estados_pantalla:
+            return None
+        return nombre
+
+    def _teleport_en(self, pantalla: str, fila: int, col: int) -> bool:
+        estado = self.estados_pantalla.get(pantalla)
+        if estado is None:
+            return False
+        for capa in CAPAS_NIVEL:
+            valor = estado.capas[capa][fila][col]
+            if valor == VACIO:
+                continue
+            clave = CLAVES_BLOQUE[valor]
+            bloque = self.bloques.get(clave)
+            if bloque and _es_bloque_teleport(clave, bloque):
+                return True
+        return False
+
+    def _teleport_para_hh(self) -> tuple[str, int, int, bool] | None:
+        if self.hh is None:
+            return None
+        rect_hh = self._rect_hh()
+        for enlace in self.teleports:
+            salida = enlace["salida"]
+            if salida["pantalla"] != self.hh.pantalla:
+                continue
+            if not self._teleport_en(salida["pantalla"], salida["fila"], salida["col"]):
+                continue
+            rect = pygame.Rect(
+                salida["col"] * TAM_BLOQUE,
+                salida["fila"] * TAM_BLOQUE,
+                TAM_BLOQUE,
+                TAM_BLOQUE,
+            )
+            if not rect_hh.colliderect(rect):
+                continue
+            entrada = enlace["entrada"]
+            if entrada["pantalla"] not in self.estados_pantalla:
+                continue
+            return (
+                entrada["pantalla"],
+                entrada["fila"],
+                entrada["col"],
+                enlace["cambiar_sentido"],
+            )
+        return None
+
+    def _actualizar_hh(self, dt: float) -> None:
+        if self.hh is None or self.juego_terminado:
+            return
+        self.hh_cooldown = max(0.0, self.hh_cooldown - dt)
+        self.hh.x += VELOCIDAD_HH * self.hh.direccion * dt
+
+        if self.hh_cooldown <= 0.0:
+            teleport = self._teleport_para_hh()
+            if teleport is not None:
+                pantalla, fila, col, cambiar_sentido = teleport
+                _, alto_hh, offset = self._tamano_hh()
+                self.hh.pantalla = pantalla
+                self.hh.x = float(col * TAM_BLOQUE)
+                self.hh.y = float(min(fila * TAM_BLOQUE, ALTO - alto_hh - offset[1]))
+                if cambiar_sentido:
+                    self.hh.direccion *= -1
+                self.hh_cooldown = HH_TELEPORT_COOLDOWN
+                self._comprobar_colision_hh()
+                return
+
+        ancho_hh, alto_hh, offset = self._tamano_hh()
+        if self.hh.direccion > 0 and self.hh.x + ancho_hh + offset[0] >= ANCHO:
+            destino = self._conexion_destino_pantalla(self.hh.pantalla, "derecha")
+            if destino is not None:
+                self.hh.pantalla = destino
+                self.hh.x = float(-offset[0])
+                self.hh.y = float(max(0.0, min(self.hh.y, ALTO - alto_hh - offset[1])))
+            else:
+                self.hh.x = float(ANCHO - ancho_hh - offset[0])
+        elif self.hh.direccion < 0 and self.hh.x + offset[0] <= 0:
+            destino = self._conexion_destino_pantalla(self.hh.pantalla, "izquierda")
+            if destino is not None:
+                self.hh.pantalla = destino
+                self.hh.x = float(ANCHO - ancho_hh - offset[0])
+                self.hh.y = float(max(0.0, min(self.hh.y, ALTO - alto_hh - offset[1])))
+            else:
+                self.hh.x = float(-offset[0])
+        self._comprobar_colision_hh()
+
+    def _comprobar_colision_hh(self) -> None:
+        if self.hh is None or self.hh.pantalla != self.nombre_nivel:
+            return
+        rect_jugador = pygame.Rect(
+            int(round(self.x)), int(round(self.y)), self.ancho_jugador, self.alto_jugador
+        )
+        if self._rect_hh().colliderect(rect_jugador):
+            self._terminar_nivel()
 
     def _colision_recogible(self, recogible: Recogible, y: float) -> bool:
         ancho, alto = recogible.mascara.get_size()
@@ -1313,6 +1528,9 @@ class Juego:
             return
 
         self._actualizar_animaciones(dt)
+        self._actualizar_hh(dt)
+        if self.juego_terminado:
+            return
         self._actualizar_bloques_moviles(dt)
         self._actualizar_recogibles(dt)
         self._actualizar_pelotas(dt)
@@ -1534,6 +1752,29 @@ class Juego:
             pygame.Rect(self.x, self.y, TAM_BLOQUE, TAM_BLOQUE),
         )
 
+    def _dibujar_hh(self, superficie: pygame.Surface) -> None:
+        if not CLAVE_HH or self.hh is None or self.hh.pantalla != self.nombre_nivel:
+            return
+        preparada = self._superficie_bloque(CLAVE_HH)
+        if preparada is not None:
+            imagen, offset = preparada
+            if self.hh.direccion < 0:
+                imagen = pygame.transform.flip(imagen, True, False)
+            superficie.blit(
+                imagen,
+                (int(round(self.hh.x)) + offset[0], int(round(self.hh.y)) + offset[1]),
+            )
+            return
+        bloque = self.bloques.get(CLAVE_HH)
+        if bloque is not None:
+            pygame.draw.rect(
+                superficie,
+                bloque["color"],
+                pygame.Rect(
+                    int(round(self.hh.x)), int(round(self.hh.y)), TAM_BLOQUE, TAM_BLOQUE * 2
+                ),
+            )
+
     def _fuente_ayuda(self, tamano: int, negrita: bool = False) -> pygame.font.Font:
         clave = (tamano, negrita)
         fuente = self.cache_fuentes.get(clave)
@@ -1648,6 +1889,7 @@ class Juego:
         self._dibujar_dinamicos(self.superficie_juego, "main")
         self._dibujar_pelotas(self.superficie_juego)
         self._dibujar_jugador(self.superficie_juego)
+        self._dibujar_hh(self.superficie_juego)
         self.superficie_juego.blit(self.frente, (0, 0))
         self._dibujar_tiles_animados(self.superficie_juego, "foreground")
         self._dibujar_dinamicos(self.superficie_juego, "foreground")

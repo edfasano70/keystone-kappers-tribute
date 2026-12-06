@@ -2,7 +2,7 @@
 
 Editor de niveles en PyQt6 y juego en pygame para Keystone Kappers Tribute.
 
-Versión actual: **0.8.7**.
+Versión actual: **0.9.0**.
 
 ## Capturas
 
@@ -14,6 +14,9 @@ Versión actual: **0.8.7**.
 
 ### Editor de niveles
 ![Editor de niveles](docs/nivel.png)
+
+### Editor de teleports
+![Editor de teleports](docs/teleports.png)
 
 ### Vista previa del nivel
 ![Vista previa del nivel](docs/vista_previa.png)
@@ -82,6 +85,7 @@ escala manteniendo la proporción 4:3 con letterboxing.
 La ventana se titula **Keystone Kappers Tribute - <proyecto sin extensión>**.
 
 - Animaciones de K: `k_rest.gif` en reposo, `k_run.gif` al caminar y `k_jump.gif` en el aire.
+- K se desplaza horizontalmente a **225 px/s**.
 - Los sprites de K se dibujan a su tamaño nativo (por ejemplo 32x64) cuando
   **Redimensionar imagen a 32x32** está desactivado; la caja y la máscara de colisión se
   ajustan a ese tamaño. Si la casilla está activa, se escalan a 32x32.
@@ -96,9 +100,9 @@ La ventana se titula **Keystone Kappers Tribute - <proyecto sin extensión>**.
 - El coche de mercado (`MC`) se comporta igual que el biplano: se desplaza a la derecha,
   reaparece por la izquierda y su colisión sigue el movimiento y la animación, pero a
   150 px/s.
-- La bolsa de oro (bloque `A`) y la maleta (bloque `9`) caen por gravedad y se detienen
+- La bolsa de oro (`Bag of Gold`) y la maleta (`Suitcase`) caen por gravedad y se detienen
   sobre el terreno. Si K las toca, desaparecen y suena `take.wav`.
-- El radio (bloque `B`) también cae por gravedad; al tocarlo desaparece, suena `loose.wav`
+- El radio (`Radio`) también cae por gravedad; al tocarlo desaparece, suena `loose.wav`
   y K queda sin control durante 3 segundos, pero sigue cayendo por gravedad.
 - Cronómetro regresivo de 120 segundos en la esquina superior izquierda; al llegar a 0 el
   juego se detiene y queda congelado. `F2` reinicia la partida y el cronómetro.
@@ -108,7 +112,7 @@ La ventana se titula **Keystone Kappers Tribute - <proyecto sin extensión>**.
   centrado en pantalla y el juego se detiene (`F2` reinicia).
 - Puntuación en la esquina superior derecha; cada maleta o bolsa de oro recogida suma
   50 puntos.
-- El bloque **finish** (`E`) termina el nivel y añade 100 puntos por cada segundo restante.
+- El bloque **finish** termina el nivel y añade 100 puntos por cada segundo restante.
 - Al iniciar se cargan y pre-renderizan todas las pantallas. Lo recogido o eliminado no
   reaparece al volver. Las pelotas y los biplanos que siguen en la pantalla reinician su
   posición y movimiento al entrar en ella. `F2` reconstruye los estados desde los JSON.
@@ -122,6 +126,12 @@ La ventana se titula **Keystone Kappers Tribute - <proyecto sin extensión>**.
   horizontal.
 - Si K toca la pelota o un biplano, el objeto desaparece, suena `loose.wav` y K queda
   sin control durante 3 segundos, pero sigue cayendo por gravedad.
+- Harry Hooligan (`HH`) se mueve a 75 px/s sin gravedad ni colisiones de terreno. Al
+  llegar a un borde usa la conexión de esa pantalla; si no existe, se detiene. Si toca un
+  bloque `Teleport` enlazado como salida, aparece en el teleport de entrada y puede
+  invertir su dirección.
+- Si HH toca a K, se termina el nivel sumando 100 puntos por cada segundo restante, igual
+  que con el bloque `E`.
 - Si K sale por un lado y ese lado tiene una pantalla conectada, cambia a ella. Las
   transiciones horizontales conservan la altura y la velocidad vertical; las verticales
   reinician la velocidad vertical para que el salto sea consistente. Si no hay conexión,
@@ -155,10 +165,17 @@ del proyecto activo aparece en la barra de título.
 
 El botón **Abrir editor de bloques** abre el editor de bloques en una ventana aparte. Allí
 se editan bloques ilimitados en `proyecto.json["bloques"]`: nombre, letra, color, tipo
-(`Sprite`, `Platform`, `Decorative`, etc.), colisionable, descripción e imagen
+(`Sprite`, `Platform`, `Decorative`, `Teleport`, etc.), colisionable, descripción e imagen
 (`.png`, `.gif`, `.jpeg`). La vista previa muestra el color + letra y, aparte, una
 miniatura de la imagen. La casilla **Redimensionar imagen a 32x32** ajusta la miniatura al
-tamaño de tile.
+tamaño de tile. Los teleports se colocan como un bloque más, sin parámetros adicionales.
+
+### Editor de teleports
+
+El botón **Editor de teleports** detecta los bloques llamados/descritos `Teleport` o de
+tipo `Teleport`, y permite crear conexiones entre ellos. Cada conexión une un teleport de
+**salida** con uno de **entrada**; la casilla **Cambiar sentido de la velocidad** invierte
+la dirección de HH al llegar. Las conexiones se guardan en `proyecto.json["teleports"]`.
 
 Solo puede existir un bloque de tipo `Player One` en todo el proyecto. Se elige desde
 **Configuración → Personaje principal**.
