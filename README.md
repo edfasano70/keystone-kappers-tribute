@@ -95,6 +95,8 @@ La ventana se titula **Keystone Kappers Tribute - <proyecto sin extensión>**.
 - Los bloques con GIF multi-frame reproducen sus frames en el juego, tanto si son
   entidades dinámicas como si están fijos en una capa. La colisión usa el primer frame;
   la miniatura y la vista previa del editor muestran también el primer frame.
+- Las escaleras decorativas (`Stairs Decorative Left` y `Stairs Decorative Right`) son
+  bloques decorativos no colisionables y se dibujan sobre el escenario.
 - El biplano se desplaza de izquierda a derecha a 250 px/s y, al salir por la derecha,
   reaparece por la izquierda. Su máscara de colisión sigue el movimiento y la animación.
 - El coche de mercado (`MC`) se comporta igual que el biplano: se desplaza a la derecha,

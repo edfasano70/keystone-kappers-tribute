@@ -272,6 +272,32 @@
       "imagen": "/home/ed/Desarrollo/python/keystone/assets/sprites/teleport.gif",
       "descripcion": "Teleport",
       "redimensionar": false
+    },
+    "Stairs Decorative Right": {
+      "letra": "SDR",
+      "color": [
+        150,
+        150,
+        150
+      ],
+      "tipo": "Decorative",
+      "colisionable": false,
+      "imagen": "/home/ed/Desarrollo/python/keystone/assets/sprites/stairs_decorative_right.gif",
+      "descripcion": "",
+      "redimensionar": false
+    },
+    "Stairs Decorative Left": {
+      "letra": "SDL",
+      "color": [
+        150,
+        150,
+        150
+      ],
+      "tipo": "Decorative",
+      "colisionable": false,
+      "imagen": "/home/ed/Desarrollo/python/keystone/assets/sprites/stairs_decorative_left.gif",
+      "descripcion": "",
+      "redimensionar": false
     }
   },
   "pantallas": [
@@ -1091,7 +1117,7 @@
             -1,
             -1,
             12,
-            -1,
+            21,
             -1,
             -1,
             -1,
@@ -5059,29 +5085,7 @@
           ],
           [
             -1,
-            -1,
-            -1,
-            -1,
-            -1,
-            12,
-            -1,
-            -1,
-            -1,
-            -1,
-            -1,
-            -1,
-            -1,
-            -1,
-            -1,
-            12,
-            -1,
-            -1,
-            -1,
-            -1
-          ],
-          [
-            -1,
-            -1,
+            22,
             -1,
             -1,
             -1,
@@ -5192,6 +5196,28 @@
           [
             -1,
             -1,
+            -1,
+            -1,
+            -1,
+            12,
+            -1,
+            -1,
+            -1,
+            -1,
+            -1,
+            -1,
+            -1,
+            -1,
+            -1,
+            12,
+            -1,
+            -1,
+            -1,
+            -1
+          ],
+          [
+            -1,
+            22,
             -1,
             -1,
             -1,
