@@ -49,6 +49,8 @@ CLAVE_RADIO = CLAVES_BLOQUE[11]
 CLAVES_RECOGIBLES = (CLAVES_BLOQUE[9], CLAVES_BLOQUE[10], CLAVE_RADIO)
 CLAVE_FINISH = CLAVES_BLOQUE[14]
 TIEMPO_DETENIDO = 3.0
+ESPERA_REINICIO_NIVEL = 3.0
+FACTOR_VELOCIDAD_MOVILES = 1.1
 PALETA_RETRO = [
     (210, 95, 25),
     (225, 195, 55),
@@ -442,6 +444,7 @@ class Pelota:
     vx: float
     x_inicial: float = 0.0
     y_inicial: float = 0.0
+    vx_inicial: float = 0.0
 
 
 @dataclass
@@ -460,6 +463,8 @@ class BloqueMovil:
     y: int
     x_inicial: float = 0.0
     velocidad: float = VELOCIDAD_BIPLANO
+    velocidad_inicial: float = 0.0
+    ancho_sprite: float = float(TAM_BLOQUE)
 
 
 @dataclass
@@ -582,6 +587,8 @@ class Juego:
         self.nivel_completado = False
         self.puntuacion = 0
         self.vidas = VIDAS_INICIALES
+        self.multiplicador_velocidad_moviles = 1.0
+        self.tiempo_reinicio = 0.0
         self.frames_vida, self.duraciones_vida = _cargar_frames_gif(SPRITE_VIDA)
         self.indice_frame_vida = 0
         self.tiempo_frame_vida = 0.0
@@ -641,19 +648,27 @@ class Juego:
                         continue
                     clave = CLAVES_BLOQUE[valor]
                     if clave == CLAVE_BIPLANO or (CLAVE_MARKET_CAR and clave == CLAVE_MARKET_CAR):
-                        velocidad = (
+                        velocidad_base = (
                             VELOCIDAD_MARKET_CAR if clave == CLAVE_MARKET_CAR else VELOCIDAD_BIPLANO
                         )
-                        bloques_moviles.append(
-                            BloqueMovil(
-                                clave=clave,
-                                capa=capa,
-                                x=float(col * TAM_BLOQUE),
-                                y=fila * TAM_BLOQUE,
-                                x_inicial=float(col * TAM_BLOQUE),
-                                velocidad=velocidad,
-                            )
+                        x_inicial = float(col * TAM_BLOQUE)
+                        velocidad = velocidad_base if x_inicial <= ANCHO / 2 else -velocidad_base
+                        preparada = self._superficie_bloque(clave)
+                        if preparada is not None:
+                            ancho_sprite = float(preparada[0].get_width())
+                        else:
+                            ancho_sprite = float(TAM_BLOQUE)
+                        movil = BloqueMovil(
+                            clave=clave,
+                            capa=capa,
+                            x=x_inicial,
+                            y=fila * TAM_BLOQUE,
+                            x_inicial=x_inicial,
+                            velocidad=velocidad,
+                            velocidad_inicial=velocidad,
+                            ancho_sprite=ancho_sprite,
                         )
+                        bloques_moviles.append(movil)
                         matriz[fila][col] = VACIO
                     elif clave in CLAVES_RECOGIBLES:
                         preparada = self._superficie_bloque(clave)
@@ -676,14 +691,20 @@ class Juego:
                         )
                         matriz[fila][col] = VACIO
                     elif clave == CLAVE_PELOTA:
+                        x_inicial = float(col * TAM_BLOQUE)
+                        if x_inicial > ANCHO / 2:
+                            vx = VELOCIDAD_LATERAL_PELOTA
+                        else:
+                            vx = -VELOCIDAD_LATERAL_PELOTA
                         pelotas.append(
                             Pelota(
-                                x=float(col * TAM_BLOQUE),
+                                x=x_inicial,
                                 y=float(fila * TAM_BLOQUE),
                                 vy=0.0,
-                                vx=VELOCIDAD_LATERAL_PELOTA,
-                                x_inicial=float(col * TAM_BLOQUE),
+                                vx=vx,
+                                x_inicial=x_inicial,
                                 y_inicial=float(fila * TAM_BLOQUE),
+                                vx_inicial=vx,
                             )
                         )
                         matriz[fila][col] = VACIO
@@ -724,9 +745,10 @@ class Juego:
             pelota.x = pelota.x_inicial
             pelota.y = pelota.y_inicial
             pelota.vy = 0.0
-            pelota.vx = VELOCIDAD_LATERAL_PELOTA
+            pelota.vx = pelota.vx_inicial * self.multiplicador_velocidad_moviles
         for movil in self.bloques_moviles:
             movil.x = movil.x_inicial
+            movil.velocidad = movil.velocidad_inicial * self.multiplicador_velocidad_moviles
 
     def _aplicar_estado_pantalla(self, estado: EstadoPantalla) -> None:
         self.estado_actual = estado
@@ -954,12 +976,21 @@ class Juego:
                 superficie.blit(frame, self.offset_agachado)
         return pygame.mask.from_surface(superficie, threshold=0), (0, 0)
 
+    def _imagen_movil(self, movil: BloqueMovil) -> tuple[pygame.Surface, tuple[int, int]] | None:
+        preparada = self._superficie_bloque(movil.clave)
+        if preparada is None:
+            return None
+        imagen, offset = preparada
+        if movil.velocidad < 0:
+            imagen = pygame.transform.flip(imagen, True, False)
+        return imagen, offset
+
     def _actualizar_mascara_moviles(self) -> None:
         self.mascaras_moviles = []
         for movil in self.bloques_moviles:
             if not self.bloques[movil.clave]["colisionable"]:
                 continue
-            preparada = self._superficie_bloque(movil.clave)
+            preparada = self._imagen_movil(movil)
             if preparada is None:
                 continue
             imagen, offset = preparada
@@ -975,8 +1006,10 @@ class Juego:
     def _actualizar_bloques_moviles(self, dt: float) -> None:
         for movil in self.bloques_moviles:
             movil.x += movil.velocidad * dt
-            if movil.x >= ANCHO:
-                movil.x -= ANCHO
+            if movil.x > ANCHO:
+                movil.x = -movil.ancho_sprite
+            elif movil.x + movil.ancho_sprite < 0:
+                movil.x = ANCHO
         self._actualizar_mascara_moviles()
 
     def _tamano_hh(self) -> tuple[int, int, tuple[int, int]]:
@@ -1063,7 +1096,8 @@ class Juego:
         if self.hh is None or self.juego_terminado:
             return
         self.hh_cooldown = max(0.0, self.hh_cooldown - dt)
-        self.hh.x += VELOCIDAD_HH * self.hh.direccion * dt
+        velocidad_hh = VELOCIDAD_HH * self.multiplicador_velocidad_moviles
+        self.hh.x += velocidad_hh * self.hh.direccion * dt
 
         if self.hh_cooldown <= 0.0:
             teleport = self._teleport_para_hh()
@@ -1235,6 +1269,7 @@ class Juego:
         self.puntuacion += segundos * PUNTOS_POR_SEGUNDO
         self.juego_terminado = True
         self.nivel_completado = True
+        self.tiempo_reinicio = ESPERA_REINICIO_NIVEL
         self.teclas.clear()
 
     def _construir_mascara_jugador(self) -> tuple[pygame.Mask, tuple[int, int]]:
@@ -1362,7 +1397,7 @@ class Juego:
         for movil in self.bloques_moviles:
             if movil.capa != capa:
                 continue
-            preparada = self._superficie_bloque(movil.clave)
+            preparada = self._imagen_movil(movil)
             if preparada is None:
                 continue
             imagen, offset = preparada
@@ -1524,10 +1559,11 @@ class Juego:
     def _actualizar_pelotas(self, dt: float) -> None:
         for pelota in self.pelotas:
             pelota.x += pelota.vx * dt
-            if pelota.x + TAM_BLOQUE <= 0:
-                pelota.x += ANCHO
-            elif pelota.x >= ANCHO:
-                pelota.x -= ANCHO
+            if pelota.x > ANCHO:
+                pelota.x = -TAM_BLOQUE
+            elif pelota.x + TAM_BLOQUE < 0:
+                pelota.x = ANCHO
+                pelota.y = pelota.y_inicial
 
             pelota.vy += GRAVEDAD * dt
             dy = pelota.vy * dt
@@ -1545,6 +1581,10 @@ class Juego:
 
     def _actualizar(self, dt: float) -> None:
         if self.juego_terminado:
+            if self.nivel_completado:
+                self.tiempo_reinicio -= dt
+                if self.tiempo_reinicio <= 0.0:
+                    self._reiniciar_nivel_automatico()
             return
         self.tiempo_restante = max(0.0, self.tiempo_restante - dt)
         if self.tiempo_restante <= 0.0:
@@ -1724,6 +1764,22 @@ class Juego:
         self.__init__(self.nombre_inicial)
         self.pantalla_completa = pantalla_completa
         self.tamano_ventana = tamano_ventana
+
+    def _reiniciar_nivel_automatico(self) -> None:
+        puntuacion = self.puntuacion
+        vidas = self.vidas
+        multiplicador = self.multiplicador_velocidad_moviles * FACTOR_VELOCIDAD_MOVILES
+        pantalla_completa = self.pantalla_completa
+        tamano_ventana = self.tamano_ventana
+        if pygame.mixer.get_init():
+            pygame.mixer.stop()
+        self.__init__(self.nombre_inicial)
+        self.puntuacion = puntuacion
+        self.vidas = vidas
+        self.multiplicador_velocidad_moviles = multiplicador
+        self.pantalla_completa = pantalla_completa
+        self.tamano_ventana = tamano_ventana
+        self._reiniciar_dinamicos()
 
     def _dibujar_pelotas(self, superficie: pygame.Surface) -> None:
         for pelota in self.pelotas:

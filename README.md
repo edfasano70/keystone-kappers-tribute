@@ -2,7 +2,7 @@
 
 Editor de niveles en PyQt6 y juego en pygame para Keystone Kappers Tribute.
 
-Versión actual: **0.9.0**.
+Versión actual: **0.9.1**.
 
 ## Capturas
 
@@ -100,11 +100,13 @@ La ventana se titula **Keystone Kappers Tribute - <proyecto sin extensión>**.
   la miniatura y la vista previa del editor muestran también el primer frame.
 - Las escaleras decorativas (`Stairs Decorative Left` y `Stairs Decorative Right`) son
   bloques decorativos no colisionables y se dibujan sobre el escenario.
-- El biplano se desplaza de izquierda a derecha a 250 px/s y, al salir por la derecha,
-  reaparece por la izquierda. Su máscara de colisión sigue el movimiento y la animación.
-- El coche de mercado (`MC`) se comporta igual que el biplano: se desplaza a la derecha,
-  reaparece por la izquierda y su colisión sigue el movimiento y la animación, pero a
-  150 px/s.
+- El biplano se mueve a 250 px/s hacia la derecha si su posición inicial está en la
+  mitad izquierda de la pantalla, o hacia la izquierda si está en la mitad derecha; al
+  salir por un borde reaparece por el contrario. Su máscara de colisión sigue el
+  movimiento y la animación, y el sprite se voltea horizontalmente cuando avanza hacia
+  la izquierda.
+- El coche de mercado (`MC`) se comporta igual que el biplano, con la misma regla de
+  dirección inicial y volteo del sprite, pero a 150 px/s.
 - La bolsa de oro (`Bag of Gold`) y la maleta (`Suitcase`) caen por gravedad y se detienen
   sobre el terreno. Si K las toca, desaparecen y suena `take.wav`.
 - El radio (`Radio`) también cae por gravedad; al tocarlo desaparece, suena `loose.wav`
@@ -118,17 +120,24 @@ La ventana se titula **Keystone Kappers Tribute - <proyecto sin extensión>**.
 - Puntuación en la esquina superior derecha; cada maleta o bolsa de oro recogida suma
   50 puntos.
 - El bloque **finish** termina el nivel y añade 100 puntos por cada segundo restante.
+- Al completar el nivel, tras 3 segundos se reinicia automáticamente conservando la
+  puntuación y las vidas; el cronómetro vuelve a 120 s y las pelotas, biplanos, Market
+  Car y HH aumentan su velocidad un 10 % acumulativo por cada reinicio (K mantiene la
+  suya).
 - Al iniciar se cargan y pre-renderizan todas las pantallas. Lo recogido o eliminado no
-  reaparece al volver. Las pelotas y los biplanos que siguen en la pantalla reinician su
-  posición y movimiento al entrar en ella. `F2` reconstruye los estados desde los JSON.
+  reaparece al volver. Las pelotas, los biplanos y los coches de mercado que siguen en la
+  pantalla reinician su posición y velocidad inicial al entrar en ella. `F2` reconstruye
+  los estados desde los JSON.
 - El cronómetro, la puntuación y las vidas ocupan como máximo 32 px de alto y quedan
   dentro de la franja superior de 32 px.
 - Sonidos desde `assets/sounds/`: salto y pasos al caminar, `take.wav` al recoger y
   `loose.wav` al activar el radio.
 - Colisiones por máscara de píxeles visibles (alpha > 0) para K, HH, los bloques
   colisionables y la pelota.
-- La pelota rebota en el suelo, se desplaza a 120 px/s hacia la izquierda y hace wrap
-  horizontal.
+- La pelota rebota en el suelo y se mueve a 120 px/s hacia la derecha si su posición
+  inicial está en la mitad izquierda de la pantalla, o hacia la izquierda si está en la
+  mitad derecha. Hace wrap horizontal y, al reaparecer por el borde opuesto, recupera su
+  altura inicial.
 - Si K toca la pelota o un biplano, el objeto desaparece, suena `loose.wav` y K queda
   sin control durante 3 segundos, pero sigue cayendo por gravedad.
 - Harry Hooligan (`HH`) se mueve a 75 px/s sin gravedad ni colisiones de terreno. Al

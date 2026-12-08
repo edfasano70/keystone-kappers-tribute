@@ -39,7 +39,7 @@ from PyQt6.QtWidgets import (
 PROGRAM_NAME = "kkle"
 PROGRAM_TITLE = "Keystone Kappers Level Editor"
 ABOUT_TITLE = "Keystone Kappers\nEditor de Niveles"
-PROGRAM_VERSION = "0.9.0"
+PROGRAM_VERSION = "0.9.1"
 PROGRAM_DESCRIPTION = "Editor de niveles para Keystone Kappers Tribute"
 
 BASE_DIR = Path(__file__).resolve().parent

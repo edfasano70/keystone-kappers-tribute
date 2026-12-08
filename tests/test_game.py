@@ -275,7 +275,7 @@ def test_bloque_gif_animado_avanza(pygame_display, monkeypatch, tmp_path):
 
     movil.x = juego.ANCHO - 10
     partida._actualizar_bloques_moviles(0.1)
-    assert movil.x == (juego.ANCHO - 10 + juego.VELOCIDAD_BIPLANO * 0.1) % juego.ANCHO
+    assert movil.x == -juego.TAM_BLOQUE
 
     movil.x = 16
     partida._actualizar_mascara_moviles()
@@ -333,6 +333,82 @@ def test_market_car_se_mueve_mas_lento(pygame_display, monkeypatch, tmp_path):
     x_inicial = movil.x
     partida._actualizar_bloques_moviles(0.1)
     assert movil.x == x_inicial + juego.VELOCIDAD_MARKET_CAR * 0.1
+
+
+def test_reinicio_automatico_conserva_puntuacion_y_acelera_moviles(
+    pygame_display, monkeypatch, tmp_path
+):
+    k_gif = _crear_gif(tmp_path / "k.gif", tamano=(32, 64))
+    ball_gif = _crear_gif(tmp_path / "ball.gif", tamano=(32, 32))
+    biplane_gif = _crear_gif(tmp_path / "biplane.gif", tamano=(32, 32))
+    bloques = {
+        "1": {
+            "letra": "K",
+            "tipo": "Player One",
+            "color": [255, 0, 0],
+            "imagen": str(k_gif),
+            "redimensionar": False,
+            "colisionable": True,
+        },
+        "2": {
+            "letra": "B",
+            "descripcion": "Pelota",
+            "color": [255, 255, 255],
+            "imagen": str(ball_gif),
+            "redimensionar": True,
+            "colisionable": True,
+        },
+        "8": {
+            "letra": "P",
+            "descripcion": "Biplano",
+            "color": [0, 0, 255],
+            "imagen": str(biplane_gif),
+            "redimensionar": True,
+            "colisionable": True,
+        },
+    }
+    _escribir_proyecto(bloques)
+
+    matriz = [[VACIO for _ in range(COLS)] for _ in range(FILAS)]
+    matriz[0][0] = 1
+    matriz[0][3] = 8
+    matriz[0][5] = 2
+    niveles = tmp_path / "niveles"
+    niveles.mkdir()
+    _escribir_nivel(niveles / "test.json", matriz)
+
+    monkeypatch.setattr(juego, "NIVELES_DIR", niveles)
+    monkeypatch.setattr(juego, "SPRITE_REPOSO", k_gif)
+    monkeypatch.setattr(juego, "SPRITE_CARRERA", k_gif)
+    monkeypatch.setattr(juego, "SPRITE_SALTO", k_gif)
+    monkeypatch.setattr(juego, "SONIDOS_DIR", tmp_path / "sounds")
+
+    partida = juego.Juego("test")
+    partida.puntuacion = 500
+    partida.vidas = 2
+    partida.tiempo_restante = 10.0
+    partida._terminar_nivel()
+
+    assert partida.puntuacion == 500 + 10 * juego.PUNTOS_POR_SEGUNDO
+    assert partida.tiempo_reinicio == juego.ESPERA_REINICIO_NIVEL
+
+    partida._actualizar(2.9)
+    assert partida.juego_terminado is True
+
+    partida._actualizar(0.2)
+    assert partida.juego_terminado is False
+    assert partida.nivel_completado is False
+    assert partida.puntuacion == 500 + 10 * juego.PUNTOS_POR_SEGUNDO
+    assert partida.vidas == 2
+    assert partida.tiempo_restante == juego.TIEMPO_INICIAL
+    assert partida.multiplicador_velocidad_moviles == pytest.approx(juego.FACTOR_VELOCIDAD_MOVILES)
+
+    movil = next(movil for movil in partida.bloques_moviles if movil.clave == "8")
+    assert movil.velocidad == pytest.approx(
+        juego.VELOCIDAD_BIPLANO * juego.FACTOR_VELOCIDAD_MOVILES
+    )
+    pelota = partida.pelotas[0]
+    assert pelota.vx == pytest.approx(120.0 * juego.FACTOR_VELOCIDAD_MOVILES)
 
 
 def test_hh_avanza_y_termina_nivel_al_tocar_k(pygame_display, monkeypatch, tmp_path):
