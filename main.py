@@ -1990,12 +1990,21 @@ class Juego:
 
     def _dibujar_cronometro(self, superficie: pygame.Surface) -> None:
         segundos = max(0, int(math.ceil(self.tiempo_restante)))
+        texto = str(segundos)
+        frames = [self._frame_digito_hud(int(d), (0, 0, 0)) for d in texto]
+        if all(frames):
+            total_width = sum(f.get_width() for f in frames)
+            last_width = frames[-1].get_width()
+            # dígito menos significativo en fila 1, columna 6 (x = 6 × TAM_BLOQUE)
+            x = 6 * TAM_BLOQUE - total_width + last_width
+        else:
+            x = self._x_cronometro()
         self._dibujar_hud_valor(
             superficie,
-            str(segundos),
+            texto,
             (0, 0, 0),
             False,
-            self._x_cronometro(),
+            x,
             y=ALTO_FRANJA_HUD + 4,
         )
 
