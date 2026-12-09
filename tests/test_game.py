@@ -471,6 +471,69 @@ def test_hh_avanza_y_termina_nivel_al_tocar_k(pygame_display, monkeypatch, tmp_p
     assert partida.puntuacion == 1100
 
 
+def test_hh_colision_con_finish_provoca_game_over(pygame_display, monkeypatch, tmp_path):
+    k_gif = _crear_gif(tmp_path / "k.gif", tamano=(32, 64))
+    hh_gif = _crear_gif(tmp_path / "harry.gif", tamano=(32, 64))
+    finish_gif = _crear_gif(tmp_path / "finish.gif", tamano=(32, 32), frames=1)
+    bloques = {
+        "1": {
+            "letra": "K",
+            "tipo": "Player One",
+            "color": [255, 0, 0],
+            "imagen": str(k_gif),
+            "redimensionar": False,
+            "colisionable": True,
+        },
+        "2": {
+            "letra": "HH",
+            "tipo": "Enemy",
+            "descripcion": "Harry Hooligan",
+            "color": [30, 30, 60],
+            "imagen": str(hh_gif),
+            "redimensionar": False,
+            "colisionable": False,
+        },
+        "3": {
+            "letra": "F",
+            "tipo": "Finish",
+            "descripcion": "finish",
+            "color": [255, 255, 255],
+            "imagen": str(finish_gif),
+            "redimensionar": False,
+            "colisionable": False,
+        },
+    }
+    _escribir_proyecto(bloques)
+
+    matriz = [[VACIO for _ in range(COLS)] for _ in range(FILAS)]
+    matriz[0][0] = 1
+    matriz[0][2] = 2
+    matriz[0][4] = 3
+    niveles = tmp_path / "niveles"
+    niveles.mkdir()
+    _escribir_nivel(niveles / "test.json", matriz)
+
+    monkeypatch.setattr(juego, "NIVELES_DIR", niveles)
+    monkeypatch.setattr(juego, "SPRITE_REPOSO", k_gif)
+    monkeypatch.setattr(juego, "SPRITE_CARRERA", k_gif)
+    monkeypatch.setattr(juego, "SPRITE_SALTO", k_gif)
+    monkeypatch.setattr(juego, "SONIDOS_DIR", tmp_path / "sounds")
+
+    partida = juego.Juego("test")
+    assert juego.CLAVE_HH == "2"
+    assert juego.CLAVE_FINISH == "3"
+    assert partida.vidas > 0
+
+    partida.hh.x = 4 * juego.TAM_BLOQUE
+    partida.hh.y = 0.0
+    partida._comprobar_colision_hh()
+
+    assert partida.vidas == 0
+    assert partida.juego_terminado is True
+    assert partida.nivel_completado is False
+    assert partida.puntuacion == 0
+
+
 def test_hh_colision_ignora_pixeles_transparentes(pygame_display, monkeypatch, tmp_path):
     k_gif = _crear_gif(tmp_path / "k.gif", tamano=(32, 64))
     hh_png = tmp_path / "harry_transparente.png"

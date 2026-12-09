@@ -177,6 +177,8 @@ La ventana se titula **Keystone Kappers Tribute - <proyecto sin extensión>**.
   invertir su dirección.
 - Si HH toca a K, se termina el nivel sumando 100 puntos por cada segundo restante, igual
   que con el bloque `E`.
+- Si HH toca el bloque finish (`E`) con píxeles visibles, se provoca GAME OVER inmediato:
+  K pierde todas las vidas y no se suman puntos.
 - Si K sale por un lado y ese lado tiene una pantalla conectada, cambia a ella. Las
   transiciones horizontales conservan la altura y la velocidad vertical; las verticales
   reinician la velocidad vertical para que el salto sea consistente. Si no hay conexión,

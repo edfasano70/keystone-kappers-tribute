@@ -1159,10 +1159,15 @@ class Juego:
             return
         preparada = self._superficie_bloque(CLAVE_HH)
         if preparada is None:
+            rect_hh = self._rect_hh()
+            mascara_rect = pygame.Mask(rect_hh.size, fill=True)
+            if self.mascara_finish.overlap(mascara_rect, rect_hh.topleft) is not None:
+                self._game_over()
+                return
             rect_jugador = pygame.Rect(
                 int(round(self.x)), int(round(self.y)), self.ancho_jugador, self.alto_jugador
             )
-            if self._rect_hh().colliderect(rect_jugador):
+            if rect_hh.colliderect(rect_jugador):
                 self._terminar_nivel()
             return
 
@@ -1172,6 +1177,9 @@ class Juego:
         mascara_hh = pygame.mask.from_surface(imagen, threshold=0)
         hh_x = int(round(self.hh.x)) + offset[0]
         hh_y = int(round(self.hh.y)) + offset[1]
+        if self.mascara_finish.overlap(mascara_hh, (hh_x, hh_y)) is not None:
+            self._game_over()
+            return
         jugador_x = int(round(self.x)) + self.offset_colision_jugador[0]
         jugador_y = int(round(self.y)) + self.offset_colision_jugador[1]
         if (
@@ -1283,6 +1291,12 @@ class Juego:
         if self.vidas == 0:
             self.teclas.clear()
             self.juego_terminado = True
+
+    def _game_over(self) -> None:
+        self.vidas = 0
+        self.teclas.clear()
+        self.juego_terminado = True
+        self.nivel_completado = False
 
     def _agotar_tiempo(self) -> None:
         self._perder_vida()
