@@ -83,6 +83,32 @@ La pantalla inicial de este proyecto es `screen00`.
 La ventana es redimensionable y se puede maximizar. El juego se renderiza a 640×480 y se
 escala manteniendo la proporción 4:3 con letterboxing.
 
+## Paquete .deb
+
+Genera un paquete instalable con PyInstaller y `dpkg-deb`:
+
+```bash
+./packaging/build_deb.sh
+```
+
+El paquete se escribe en `deb/keystone-kappers_<versión>_<arquitectura>.deb`. Incluye el
+juego, el editor, los accesos directos y los datos base. Al arrancar, los datos editables
+se copian a `~/.local/share/keystone-kappers`; los assets y recursos se actualizan desde
+`/usr/share/keystone-kappers`.
+
+Comandos instalados:
+
+```bash
+keystone-kappers          # juego
+keystone-kappers-editor   # editor de niveles
+```
+
+Requiere PyInstaller:
+
+```bash
+python3 -m pip install --user --break-system-packages pyinstaller
+```
+
 ## Juego
 
 La ventana se titula **Keystone Kappers Tribute - <proyecto sin extensión>**.
@@ -111,14 +137,15 @@ La ventana se titula **Keystone Kappers Tribute - <proyecto sin extensión>**.
   sobre el terreno. Si K las toca, desaparecen y suena `take.wav`.
 - El radio (`Radio`) también cae por gravedad; al tocarlo desaparece, suena `loose.wav`
   y K queda sin control durante 3 segundos, pero sigue cayendo por gravedad.
-- Cronómetro regresivo de 120 segundos en la esquina superior izquierda; al llegar a 0 el
+- Cronómetro regresivo de 120 segundos en la esquina superior izquierda; sus dígitos se
+  dibujan con los frames de `assets/sprites/numbers.gif` (0–9). Al llegar a 0 el
   juego se detiene y queda congelado. `F2` reinicia la partida y el cronómetro.
 - K empieza con **3 vidas** (máximo 3), mostradas con `k_live.gif` en la esquina superior
   izquierda; el cronómetro se desplaza a la derecha de esos iconos. Cada choque con una
   pelota, biplano, Market Car o radio resta una vida. Al llegar a 0 aparece **GAME OVER**
   centrado en pantalla y el juego se detiene (`F2` reinicia).
-- Puntuación en la esquina superior derecha; cada maleta o bolsa de oro recogida suma
-  50 puntos.
+- Puntuación en la esquina superior derecha, dibujada con los mismos frames de
+  `numbers.gif` teñidos de blanco; cada maleta o bolsa de oro recogida suma 50 puntos.
 - El bloque **finish** termina el nivel y añade 100 puntos por cada segundo restante.
 - Al completar el nivel, tras 3 segundos se reinicia automáticamente conservando la
   puntuación y las vidas; el cronómetro vuelve a 120 s y las pelotas, biplanos, Market

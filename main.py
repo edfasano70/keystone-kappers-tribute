@@ -10,10 +10,12 @@ from pathlib import Path
 
 from PIL import Image, ImageSequence
 
+from rutas_app import resolver_base_dir
+
 os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 pygame = importlib.import_module("pygame")
 
-BASE_DIR = Path(__file__).resolve().parent
+BASE_DIR = resolver_base_dir()
 PROYECTO_FILE = BASE_DIR / "Level01.json"
 NIVELES_DIR = BASE_DIR / "niveles"
 LOGO_FILE = BASE_DIR / "icon.png"
@@ -24,6 +26,7 @@ SPRITE_REPOSO = BASE_DIR / "assets" / "sprites" / "k_rest.gif"
 SPRITE_SALTO = BASE_DIR / "assets" / "sprites" / "k_jump.gif"
 SPRITE_AGACHADO = BASE_DIR / "assets" / "sprites" / "k_down.gif"
 SPRITE_VIDA = BASE_DIR / "assets" / "sprites" / "k_live.gif"
+SPRITE_NUMEROS = BASE_DIR / "assets" / "sprites" / "numbers.gif"
 ESCALA_DURACION_REPOSO = 2.0
 
 COLS = 20
@@ -590,6 +593,7 @@ class Juego:
         self.multiplicador_velocidad_moviles = 1.0
         self.tiempo_reinicio = 0.0
         self.frames_vida, self.duraciones_vida = _cargar_frames_gif(SPRITE_VIDA)
+        self.frames_numeros, _ = _cargar_frames_gif(SPRITE_NUMEROS)
         self.indice_frame_vida = 0
         self.tiempo_frame_vida = 0.0
         self.mascara_jugador, self.offset_colision_jugador = self._construir_mascara_jugador()
@@ -618,6 +622,7 @@ class Juego:
         self.tamano_ventana = TAMANO_INICIAL
         self.ayuda_visible = False
         self.cache_fuentes: dict[tuple[int, bool], pygame.font.Font] = {}
+        self.cache_digitos: dict[tuple[int, tuple[int, int, int]], pygame.Surface] = {}
 
     def _extraer_jugador(self, capas: dict[str, list[list[int]]]) -> tuple[int, int] | None:
         for capa in ("main", "foreground", "background"):
@@ -1917,6 +1922,17 @@ class Juego:
             pie.get_rect(center=(panel.centerx, panel.bottom - int(alto_panel * 0.07))),
         )
 
+    def _frame_digito_hud(self, digito: int, color: tuple[int, int, int]) -> pygame.Surface | None:
+        if digito < 0 or digito >= len(self.frames_numeros):
+            return None
+        clave = (digito, color)
+        frame = self.cache_digitos.get(clave)
+        if frame is None:
+            mascara = pygame.mask.from_surface(self.frames_numeros[digito])
+            frame = mascara.to_surface(setcolor=(*color, 255), unsetcolor=(0, 0, 0, 0))
+            self.cache_digitos[clave] = frame
+        return frame
+
     def _dibujar_hud_valor(
         self,
         superficie: pygame.Surface,
@@ -1925,6 +1941,17 @@ class Juego:
         derecha: bool,
         x_izquierda: int = 4,
     ) -> None:
+        if texto.isdigit():
+            frames = [self._frame_digito_hud(int(digito), color) for digito in texto]
+            if all(frames):
+                ancho = sum(frame.get_width() for frame in frames)
+                alto = max(frame.get_height() for frame in frames)
+                x = ANCHO - ancho - 4 if derecha else x_izquierda
+                y = (ALTO_FRANJA_HUD - alto) // 2
+                for frame in frames:
+                    superficie.blit(frame, (x, y))
+                    x += frame.get_width()
+                return
         fuente = self._fuente_ayuda(20, True)
         render = fuente.render(texto, True, color)
         x = ANCHO - render.get_width() - 4 if derecha else x_izquierda

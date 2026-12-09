@@ -1078,12 +1078,27 @@ def test_cronometro_regresivo_detiene_juego(pygame_display, monkeypatch, tmp_pat
     assert partida.tiempo_restante == juego.TIEMPO_INICIAL
     assert partida.vidas == juego.VIDAS_INICIALES
     assert partida._x_cronometro() > 4
+    assert len(partida.frames_numeros) == 10
+    assert partida.frames_numeros[0].get_size() == (32, 16)
+    frame_blanco = partida._frame_digito_hud(0, (255, 255, 255))
+    assert frame_blanco is not None
+    assert frame_blanco.get_at((8, 1))[:3] == (255, 255, 255)
+    assert frame_blanco.get_at((0, 0))[3] == 0
+    partida.puntuacion = 12345
     hud = pygame.Surface((juego.ANCHO, juego.ALTO), pygame.SRCALPHA)
     partida._dibujar_vidas(hud)
     partida._dibujar_cronometro(hud)
     partida._dibujar_puntuacion(hud)
     assert hud.get_bounding_rect().bottom <= juego.ALTO_FRANJA_HUD
     assert not hud.get_bounding_rect().width == 0
+
+    partida.frames_numeros = []
+    partida.cache_digitos.clear()
+    hud_sin_digitos = pygame.Surface((juego.ANCHO, juego.ALTO), pygame.SRCALPHA)
+    partida._dibujar_cronometro(hud_sin_digitos)
+    partida._dibujar_puntuacion(hud_sin_digitos)
+    assert hud_sin_digitos.get_bounding_rect().bottom <= juego.ALTO_FRANJA_HUD
+    assert not hud_sin_digitos.get_bounding_rect().width == 0
 
     partida._actualizar(1.0)
     assert partida.tiempo_restante == juego.TIEMPO_INICIAL - 1.0
