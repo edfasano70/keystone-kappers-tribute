@@ -28,6 +28,7 @@ SPRITE_AGACHADO = BASE_DIR / "assets" / "sprites" / "k_down.gif"
 SPRITE_VIDA = BASE_DIR / "assets" / "sprites" / "k_live.gif"
 SPRITE_NUMEROS = BASE_DIR / "assets" / "sprites" / "numbers.gif"
 ESCALA_DURACION_REPOSO = 2.0
+FACTOR_VELOCIDAD_ANIMACION = 0.5
 
 COLS = 20
 FILAS = 15
@@ -582,6 +583,13 @@ class Juego:
         self.frames_agachado_espejo = [
             pygame.transform.flip(frame, True, False) for frame in self.frames_agachado
         ]
+        for duraciones in (
+            self.duraciones_carrera,
+            self.duraciones_reposo,
+            self.duraciones_salto,
+            self.duraciones_agachado,
+        ):
+            duraciones[:] = [d * FACTOR_VELOCIDAD_ANIMACION for d in duraciones]
         self.en_aire = False
         self.caminando = False
         self.tiempo_detenido = 0.0
@@ -949,6 +957,8 @@ class Juego:
             frames, duraciones = _cargar_frames_gif(ruta)
             if len(frames) < 2:
                 continue
+            if clave == CLAVE_HH:
+                duraciones = [d * FACTOR_VELOCIDAD_ANIMACION for d in duraciones]
             preparadas = []
             offset = (0, 0)
             for frame in frames:
