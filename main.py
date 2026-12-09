@@ -1971,7 +1971,7 @@ class Juego:
         # Alineamos a la derecha de modo que el dígito más a la derecha quede alineado
         # con el dígito más a la derecha del cronómetro (whose right edge is at ANCHO - 4)
         x = ANCHO - 4 - total_width if total_width is not None else 4
-        self._dibujar_hud_valor(superficie, texto, (255, 255, 255), False, x, y=ALTO_FRANJA_HUD + 4)
+        self._dibujar_hud_valor(superficie, texto, (255, 255, 255), False, x, y=4)
 
     def _dibujar_vidas(self, superficie: pygame.Surface) -> None:
         if not self.frames_vida:
