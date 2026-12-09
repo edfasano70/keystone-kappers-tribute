@@ -1978,7 +1978,7 @@ class Juego:
         icono = self.frames_vida[self.indice_frame_vida]
         for i in range(min(self.vidas, 3)):
             x = i * TAM_BLOQUE
-            y = ALTO_FRANJA_HUD + 4
+            y = ALTO_FRANJA_HUD
             superficie.blit(icono, (x, y))
 
     def _x_cronometro(self) -> int:
