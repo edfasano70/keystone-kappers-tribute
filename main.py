@@ -1940,6 +1940,7 @@ class Juego:
         color: tuple[int, int, int],
         derecha: bool,
         x_izquierda: int = 4,
+        y: int | None = None,
     ) -> None:
         if texto.isdigit():
             frames = [self._frame_digito_hud(int(digito), color) for digito in texto]
@@ -1947,15 +1948,17 @@ class Juego:
                 ancho = sum(frame.get_width() for frame in frames)
                 alto = max(frame.get_height() for frame in frames)
                 x = ANCHO - ancho - 4 if derecha else x_izquierda
-                y = (ALTO_FRANJA_HUD - alto) // 2
+                if y is None:
+                    y = (ALTO_FRANJA_HUD - alto) // 2
                 for frame in frames:
                     superficie.blit(frame, (x, y))
                     x += frame.get_width()
                 return
         fuente = self._fuente_ayuda(20, True)
         render = fuente.render(texto, True, color)
+        if y is None:
+            y = (ALTO_FRANJA_HUD - render.get_height()) // 2
         x = ANCHO - render.get_width() - 4 if derecha else x_izquierda
-        y = (ALTO_FRANJA_HUD - render.get_height()) // 2
         superficie.blit(render, (x, y))
 
     def _dibujar_puntuacion(self, superficie: pygame.Surface) -> None:
@@ -1966,8 +1969,9 @@ class Juego:
             return
         icono = self.frames_vida[self.indice_frame_vida]
         x = 4
+        row_y = ALTO_FRANJA_HUD + 4
         for _ in range(self.vidas):
-            superficie.blit(icono, (x, 0))
+            superficie.blit(icono, (x, row_y))
             x += icono.get_width() + 2
 
     def _x_cronometro(self) -> int:
@@ -1976,7 +1980,14 @@ class Juego:
 
     def _dibujar_cronometro(self, superficie: pygame.Surface) -> None:
         segundos = max(0, int(math.ceil(self.tiempo_restante)))
-        self._dibujar_hud_valor(superficie, str(segundos), (0, 0, 0), False, self._x_cronometro())
+        self._dibujar_hud_valor(
+            superficie,
+            str(segundos),
+            (0, 0, 0),
+            False,
+            self._x_cronometro(),
+            y=ALTO_FRANJA_HUD + 4,
+        )
 
     def _dibujar_game_over(self, superficie: pygame.Surface) -> None:
         if not (self.juego_terminado and self.vidas <= 0):
