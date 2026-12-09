@@ -1966,12 +1966,10 @@ class Juego:
         frames = [self._frame_digito_hud(int(d), (255, 255, 255)) for d in texto]
         if all(frames):
             total_width = sum(f.get_width() for f in frames)
+            # dígito menos significativo en fila 0, columna 7 (x = 7 × TAM_BLOQUE)
+            x = 7 * TAM_BLOQUE - total_width
         else:
-            total_width = 0
-        # Justificación a la derecha: el dígito más a la derecha debe estar en la
-        # celda fila 0, columna 6 (x = 6 × TAM_BLOQUE). Al calcular total_width
-        # desplazamos el conjunto de dígitos hacia la izquierda a medida que crece.
-        x = 6 * TAM_BLOQUE - total_width
+            x = 7 * TAM_BLOQUE
         self._dibujar_hud_valor(superficie, texto, (255, 255, 255), False, x, y=4)
 
     def _dibujar_vidas(self, superficie: pygame.Surface) -> None:
