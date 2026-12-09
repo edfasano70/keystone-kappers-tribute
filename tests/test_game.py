@@ -915,7 +915,7 @@ def test_radio_suena_loose_y_detiene_k(pygame_display, monkeypatch, tmp_path):
     assert sonidos == ["loose"]
     assert partida.tiempo_detenido == juego.TIEMPO_DETENIDO
     assert partida.puntuacion == 0
-    assert partida.vidas == juego.VIDAS_INICIALES - 1
+    assert partida.vidas == juego.VIDAS_INICIALES
 
     x, y = partida.x, partida.y
     partida._actualizar(0.5)
@@ -928,7 +928,7 @@ def test_radio_suena_loose_y_detiene_k(pygame_display, monkeypatch, tmp_path):
     assert partida.tiempo_detenido == 0.0
     assert partida.penalizacion_restante == 0.0
 
-    partida._perder_vida()
+    partida.vidas = 1
     partida._perder_vida()
     assert partida.vidas == 0
     assert partida.juego_terminado is True
@@ -1105,8 +1105,17 @@ def test_cronometro_regresivo_detiene_juego(pygame_display, monkeypatch, tmp_pat
     partida._actualizar(1.0)
     assert partida.tiempo_restante == juego.TIEMPO_INICIAL - 1.0
 
+    vidas_antes = partida.vidas
     partida.tiempo_restante = 0.01
     partida._actualizar(0.02)
+    assert partida.juego_terminado is False
+    assert partida.vidas == vidas_antes - 1
+    assert partida.tiempo_restante == juego.TIEMPO_INICIAL
+
+    partida.vidas = 1
+    partida.tiempo_restante = 0.01
+    partida._actualizar(0.02)
+    assert partida.vidas == 0
     assert partida.juego_terminado is True
     assert partida.tiempo_restante == 0.0
 

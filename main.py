@@ -1272,7 +1272,6 @@ class Juego:
             self.puntuacion += recogidos * PUNTOS_RECOGIBLE
             self._reproducir_sonido("take")
         if peligro:
-            self._perder_vida()
             self._reproducir_sonido("loose")
             self.tiempo_detenido = TIEMPO_DETENIDO
             self.penalizacion_restante += TIEMPO_PENALIZACION
@@ -1284,6 +1283,12 @@ class Juego:
         if self.vidas == 0:
             self.teclas.clear()
             self.juego_terminado = True
+
+    def _agotar_tiempo(self) -> None:
+        self._perder_vida()
+        if self.juego_terminado:
+            return
+        self._reiniciar_nivel_automatico(aumentar_velocidad=False)
 
     def _terminar_nivel(self) -> None:
         if self.juego_terminado:
@@ -1619,8 +1624,7 @@ class Juego:
         self.tiempo_restante = max(0.0, self.tiempo_restante - dt)
         self._actualizar_penalizacion(dt)
         if self.tiempo_restante <= 0.0:
-            self.juego_terminado = True
-            self.teclas.clear()
+            self._agotar_tiempo()
             return
 
         self._actualizar_animaciones(dt)
@@ -1796,10 +1800,12 @@ class Juego:
         self.pantalla_completa = pantalla_completa
         self.tamano_ventana = tamano_ventana
 
-    def _reiniciar_nivel_automatico(self) -> None:
+    def _reiniciar_nivel_automatico(self, aumentar_velocidad: bool = True) -> None:
         puntuacion = self.puntuacion
         vidas = self.vidas
-        multiplicador = self.multiplicador_velocidad_moviles * FACTOR_VELOCIDAD_MOVILES
+        multiplicador = self.multiplicador_velocidad_moviles
+        if aumentar_velocidad:
+            multiplicador *= FACTOR_VELOCIDAD_MOVILES
         pantalla_completa = self.pantalla_completa
         tamano_ventana = self.tamano_ventana
         if pygame.mixer.get_init():

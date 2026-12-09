@@ -139,12 +139,14 @@ La ventana se titula **Keystone Kappers Tribute - <proyecto sin extensión>**.
   K queda sin control durante 1 segundo (sigue cayendo por gravedad) y el cronómetro
   pierde 10 segundos con una animación de descuento.
 - Cronómetro regresivo de 90 segundos, dibujado con los frames de
-  `assets/sprites/numbers.gif` (0–9) en la fila 1, columna 6. Al llegar a 0 el juego se
-  detiene y queda congelado. `F2` reinicia la partida y el cronómetro.
+  `assets/sprites/numbers.gif` (0–9) en la fila 1, columna 6. Cuando llega a 0,
+  K pierde una vida y el nivel se reinicia conservando la puntuación, las vidas
+  restantes y el multiplicador de velocidad actual (sin aumentar la velocidad de los
+  enemigos). `F2` reinicia la partida completa.
 - K empieza con **3 vidas** (máximo 3), mostradas con `k_live.gif` en la fila 1,
-  columnas 0–2. Cada choque con una pelota, biplano, Market Car o radio resta una vida.
-  Al llegar a 0 aparece **GAME OVER** centrado en pantalla y el juego se detiene (`F2`
-  reinicia).
+  columnas 0–2. Solo se pierde una vida al agotarse el cronómetro; los choques con
+  pelota, biplano, Market Car o radio ya no restan vidas. Al perder la última vida
+  aparece **GAME OVER** centrado en pantalla y el juego se detiene (`F2` reinicia).
 - Puntuación en la fila 0, columna 7, dibujada con los mismos frames de `numbers.gif`
   teñidos de blanco; cada maleta o bolsa de oro recogida suma 50 puntos.
 - El bloque **finish** termina el nivel y añade 100 puntos por cada segundo restante.
