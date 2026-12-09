@@ -83,11 +83,14 @@ COLOR_BARRAS = (0, 0, 0)
 
 VELOCIDAD = 225.0
 GRAVEDAD = 1200.0
+GRAVEDAD_PELOTA = 600.0
 ALTURA_SALTO = 64.0
 VELOCIDAD_SALTO = math.sqrt(2.0 * GRAVEDAD * ALTURA_SALTO)
 ALTURA_REBOTE_PELOTA = 60.0
 FACTOR_VELOCIDAD_REBOTE = 1.0244
-VELOCIDAD_REBOTE_PELOTA = math.sqrt(2.0 * GRAVEDAD * ALTURA_REBOTE_PELOTA) * FACTOR_VELOCIDAD_REBOTE
+VELOCIDAD_REBOTE_PELOTA = (
+    math.sqrt(2.0 * GRAVEDAD_PELOTA * ALTURA_REBOTE_PELOTA) * FACTOR_VELOCIDAD_REBOTE
+)
 VELOCIDAD_LATERAL_PELOTA = -120.0
 SILENCIO_ENTRE_PASOS = 0.020
 DT_MAXIMO = 0.05
@@ -1580,7 +1583,7 @@ class Juego:
                 pelota.x = ANCHO
                 pelota.y = pelota.y_inicial
 
-            pelota.vy += GRAVEDAD * dt
+            pelota.vy += GRAVEDAD_PELOTA * dt
             dy = pelota.vy * dt
             pasos = max(1, int(math.ceil(abs(dy))))
             paso = dy / pasos
