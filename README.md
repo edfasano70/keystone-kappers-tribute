@@ -135,17 +135,18 @@ La ventana se titula **Keystone Kappers Tribute - <proyecto sin extensión>**.
   dirección inicial y volteo del sprite, pero a 150 px/s.
 - La bolsa de oro (`Bag of Gold`) y la maleta (`Suitcase`) caen por gravedad y se detienen
   sobre el terreno. Si K las toca, desaparecen y suena `take.wav`.
-- El radio (`Radio`) también cae por gravedad; al tocarlo desaparece, suena `loose.wav`
-  y K queda sin control durante 3 segundos, pero sigue cayendo por gravedad.
-- Cronómetro regresivo de 120 segundos en la esquina superior izquierda; sus dígitos se
-  dibujan con los frames de `assets/sprites/numbers.gif` (0–9). Al llegar a 0 el
-  juego se detiene y queda congelado. `F2` reinicia la partida y el cronómetro.
-- K empieza con **3 vidas** (máximo 3), mostradas con `k_live.gif` en la esquina superior
-  izquierda; el cronómetro se desplaza a la derecha de esos iconos. Cada choque con una
-  pelota, biplano, Market Car o radio resta una vida. Al llegar a 0 aparece **GAME OVER**
-  centrado en pantalla y el juego se detiene (`F2` reinicia).
-- Puntuación en la esquina superior derecha, dibujada con los mismos frames de
-  `numbers.gif` teñidos de blanco; cada maleta o bolsa de oro recogida suma 50 puntos.
+- El radio (`Radio`) también cae por gravedad; al tocarlo desaparece, suena `loose.wav`,
+  K queda sin control durante 1 segundo (sigue cayendo por gravedad) y el cronómetro
+  pierde 10 segundos con una animación de descuento.
+- Cronómetro regresivo de 120 segundos, dibujado con los frames de
+  `assets/sprites/numbers.gif` (0–9) en la fila 1, columna 6. Al llegar a 0 el juego se
+  detiene y queda congelado. `F2` reinicia la partida y el cronómetro.
+- K empieza con **3 vidas** (máximo 3), mostradas con `k_live.gif` en la fila 1,
+  columnas 0–2. Cada choque con una pelota, biplano, Market Car o radio resta una vida.
+  Al llegar a 0 aparece **GAME OVER** centrado en pantalla y el juego se detiene (`F2`
+  reinicia).
+- Puntuación en la fila 0, columna 7, dibujada con los mismos frames de `numbers.gif`
+  teñidos de blanco; cada maleta o bolsa de oro recogida suma 50 puntos.
 - El bloque **finish** termina el nivel y añade 100 puntos por cada segundo restante.
 - Al completar el nivel, tras 3 segundos se reinicia automáticamente conservando la
   puntuación y las vidas; el cronómetro vuelve a 120 s y las pelotas, biplanos, Market
@@ -155,8 +156,8 @@ La ventana se titula **Keystone Kappers Tribute - <proyecto sin extensión>**.
   reaparece al volver. Las pelotas, los biplanos y los coches de mercado que siguen en la
   pantalla reinician su posición y velocidad inicial al entrar en ella. `F2` reconstruye
   los estados desde los JSON.
-- El cronómetro, la puntuación y las vidas ocupan como máximo 32 px de alto y quedan
-  dentro de la franja superior de 32 px.
+- La puntuación ocupa la fila 0; el cronómetro y las vidas se dibujan en la fila 1,
+  dentro de la franja superior de 64 px.
 - Sonidos desde `assets/sounds/`: salto y pasos al caminar, `take.wav` al recoger y
   `loose.wav` al activar el radio.
 - Colisiones por máscara de píxeles visibles (alpha > 0) para K, HH, los bloques
@@ -165,8 +166,9 @@ La ventana se titula **Keystone Kappers Tribute - <proyecto sin extensión>**.
   inicial está en la mitad izquierda de la pantalla, o hacia la izquierda si está en la
   mitad derecha. Hace wrap horizontal y, al reaparecer por el borde opuesto, recupera su
   altura inicial.
-- Si K toca la pelota o un biplano, el objeto desaparece, suena `loose.wav` y K queda
-  sin control durante 3 segundos, pero sigue cayendo por gravedad.
+- Si K toca la pelota o un biplano, el objeto desaparece, suena `loose.wav`, K queda
+  sin control durante 1 segundo (sigue cayendo por gravedad) y el cronómetro pierde
+  10 segundos con una animación de descuento.
 - Harry Hooligan (`HH`) se mueve a 75 px/s sin gravedad ni colisiones de terreno. Al
   llegar a un borde usa la conexión de esa pantalla; si no existe, se detiene. Si toca un
   bloque `Teleport` enlazado como salida, aparece en el teleport de entrada y puede

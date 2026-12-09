@@ -52,7 +52,10 @@ HH_TELEPORT_COOLDOWN = 0.5
 CLAVE_RADIO = CLAVES_BLOQUE[11]
 CLAVES_RECOGIBLES = (CLAVES_BLOQUE[9], CLAVES_BLOQUE[10], CLAVE_RADIO)
 CLAVE_FINISH = CLAVES_BLOQUE[14]
-TIEMPO_DETENIDO = 3.0
+TIEMPO_DETENIDO = 1.0
+TIEMPO_PENALIZACION = 10.0
+DURACION_ANIMACION_PENALIZACION = 1.0
+VELOCIDAD_PENALIZACION = TIEMPO_PENALIZACION / DURACION_ANIMACION_PENALIZACION
 ESPERA_REINICIO_NIVEL = 3.0
 FACTOR_VELOCIDAD_MOVILES = 1.1
 PALETA_RETRO = [
@@ -596,6 +599,7 @@ class Juego:
         self.en_aire = False
         self.caminando = False
         self.tiempo_detenido = 0.0
+        self.penalizacion_restante = 0.0
         self.tiempo_restante = TIEMPO_INICIAL
         self.juego_terminado = False
         self.nivel_completado = False
@@ -1271,6 +1275,7 @@ class Juego:
             self._perder_vida()
             self._reproducir_sonido("loose")
             self.tiempo_detenido = TIEMPO_DETENIDO
+            self.penalizacion_restante += TIEMPO_PENALIZACION
 
     def _perder_vida(self) -> None:
         if self.vidas <= 0:
@@ -1597,6 +1602,13 @@ class Juego:
                     break
                 pelota.y = nuevo_y
 
+    def _actualizar_penalizacion(self, dt: float) -> None:
+        if self.penalizacion_restante <= 0.0:
+            return
+        descuento = min(self.penalizacion_restante, VELOCIDAD_PENALIZACION * dt)
+        self.tiempo_restante = max(0.0, self.tiempo_restante - descuento)
+        self.penalizacion_restante -= descuento
+
     def _actualizar(self, dt: float) -> None:
         if self.juego_terminado:
             if self.nivel_completado:
@@ -1605,6 +1617,7 @@ class Juego:
                     self._reiniciar_nivel_automatico()
             return
         self.tiempo_restante = max(0.0, self.tiempo_restante - dt)
+        self._actualizar_penalizacion(dt)
         if self.tiempo_restante <= 0.0:
             self.juego_terminado = True
             self.teclas.clear()

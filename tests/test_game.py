@@ -918,13 +918,15 @@ def test_radio_suena_loose_y_detiene_k(pygame_display, monkeypatch, tmp_path):
     assert partida.vidas == juego.VIDAS_INICIALES - 1
 
     x, y = partida.x, partida.y
-    partida._actualizar(1.0)
+    partida._actualizar(0.5)
     assert partida.x == x
     assert partida.y > y
-    assert partida.tiempo_detenido == 2.0
+    assert partida.tiempo_detenido == 0.5
+    assert partida.penalizacion_restante == pytest.approx(5.0)
 
-    partida._actualizar(2.0)
+    partida._actualizar(0.6)
     assert partida.tiempo_detenido == 0.0
+    assert partida.penalizacion_restante == 0.0
 
     partida._perder_vida()
     partida._perder_vida()
