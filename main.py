@@ -1976,11 +1976,10 @@ class Juego:
         if not self.frames_vida:
             return
         icono = self.frames_vida[self.indice_frame_vida]
-        x = 4
-        row_y = ALTO_FRANJA_HUD + 4
-        for _ in range(self.vidas):
-            superficie.blit(icono, (x, row_y))
-            x += icono.get_width() + 2
+        for i in range(min(self.vidas, 3)):
+            x = i * TAM_BLOQUE
+            y = ALTO_FRANJA_HUD + 4
+            superficie.blit(icono, (x, y))
 
     def _x_cronometro(self) -> int:
         ancho_icono = self.frames_vida[0].get_width() if self.frames_vida else TAM_BLOQUE
