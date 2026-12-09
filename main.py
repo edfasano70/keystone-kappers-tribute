@@ -1963,14 +1963,7 @@ class Juego:
 
     def _dibujar_puntuacion(self, superficie: pygame.Surface) -> None:
         texto = str(self.puntuacion)
-        frames = [self._frame_digito_hud(int(d), (255, 255, 255)) for d in texto]
-        if all(frames):
-            total_width = sum(f.get_width() for f in frames)
-        else:
-            total_width = None
-        # Alineamos a la derecha de modo que el dígito más a la derecha quede alineado
-        # con el dígito más a la derecha del cronómetro (whose right edge is at ANCHO - 4)
-        x = ANCHO - 4 - total_width if total_width is not None else 4
+        x = 6 * TAM_BLOQUE
         self._dibujar_hud_valor(superficie, texto, (255, 255, 255), False, x, y=4)
 
     def _dibujar_vidas(self, superficie: pygame.Surface) -> None:
