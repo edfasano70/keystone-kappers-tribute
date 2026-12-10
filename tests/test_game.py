@@ -72,6 +72,21 @@ def _escribir_nivel(ruta, matriz, nombre="test", conexiones=None):
     )
 
 
+def test_ruta_imagen_absoluta_rebasa_assets_a_base_dir(monkeypatch, tmp_path):
+    base = tmp_path / "instalado"
+    sprite = base / "assets" / "sprites" / "city.gif"
+    sprite.parent.mkdir(parents=True)
+    sprite.write_bytes(b"GIF89a")
+    monkeypatch.setattr(juego, "BASE_DIR", base)
+
+    assert juego._ruta_imagen("assets/sprites/city.gif") == sprite
+    assert juego._ruta_imagen("/home/otro/keystone/assets/sprites/city.gif") == sprite
+
+    externa = tmp_path / "externa.gif"
+    externa.write_bytes(b"GIF89a")
+    assert juego._ruta_imagen(str(externa)) == externa
+
+
 def test_cargar_frames_gif_conserva_tamano_nativo(pygame_display, tmp_path):
     ruta = _crear_gif(tmp_path / "k.gif")
     frames, _ = juego._cargar_frames_gif(ruta)
@@ -466,9 +481,18 @@ def test_hh_avanza_y_termina_nivel_al_tocar_k(pygame_display, monkeypatch, tmp_p
     partida.puntuacion = 0
     partida._actualizar_hh(0.0)
 
+    assert partida.hh is None
+    assert partida.bonus_hh_restante == 11
+    assert partida.juego_terminado is False
+    assert partida.tiempo_restante == 10.2
+    for incremento in range(1, 12):
+        partida._actualizar(0.02)
+        assert partida.puntuacion == incremento * juego.PUNTOS_POR_SEGUNDO
+
     assert partida.juego_terminado is True
     assert partida.nivel_completado is True
-    assert partida.puntuacion == 1100
+    assert partida.tiempo_restante == 0.0
+    assert partida.tiempo_reinicio == juego.ESPERA_REINICIO_NIVEL
 
 
 def test_hh_colision_con_finish_provoca_game_over(pygame_display, monkeypatch, tmp_path):
@@ -584,7 +608,9 @@ def test_hh_colision_ignora_pixeles_transparentes(pygame_display, monkeypatch, t
 
     partida.y = 0
     partida._comprobar_colision_hh()
-    assert partida.juego_terminado is True
+    assert partida.hh is None
+    assert partida.bonus_hh_restante > 0
+    assert partida.juego_terminado is False
 
 
 def test_hh_teleport_y_bordes(pygame_display, monkeypatch, tmp_path):
@@ -1234,6 +1260,7 @@ def test_finish_termina_nivel_y_suma_tiempo(pygame_display, monkeypatch, tmp_pat
     assert partida.juego_terminado is True
     assert partida.nivel_completado is True
     assert partida.puntuacion == 11 * juego.PUNTOS_POR_SEGUNDO
+    assert partida.tiempo_restante == 10.2
 
 
 def test_estado_de_pantalla_persiste_al_volver(pygame_display, monkeypatch, tmp_path):

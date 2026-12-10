@@ -36,13 +36,15 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
+from rutas_app import resolver_base_dir, resolver_ruta_recurso
+
 PROGRAM_NAME = "kkle"
 PROGRAM_TITLE = "Keystone Kappers Level Editor"
 ABOUT_TITLE = "Keystone Kappers\nEditor de Niveles"
-PROGRAM_VERSION = "0.9.1"
+PROGRAM_VERSION = "1.0.0"
 PROGRAM_DESCRIPTION = "Editor de niveles para Keystone Kappers Tribute"
 
-BASE_DIR = Path(__file__).resolve().parent
+BASE_DIR = resolver_base_dir()
 RESOURCES_DIR = BASE_DIR / "resources"
 ICONS_DIR = RESOURCES_DIR / "icons"
 LOGO_FILE = BASE_DIR / "icon.png"
@@ -156,12 +158,20 @@ def _a_bool(valor) -> bool:
 def _ruta_imagen(valor: str) -> Path | None:
     if not valor:
         return None
-    ruta = Path(valor)
-    if not ruta.is_absolute():
-        ruta = BASE_DIR / ruta
+    ruta = resolver_ruta_recurso(valor, BASE_DIR)
     if ruta.suffix.lower() not in {".png", ".gif", ".jpeg", ".jpg"}:
         return None
     return ruta if ruta.is_file() else None
+
+
+def _ruta_imagen_guardada(valor: str) -> str:
+    if not valor:
+        return ""
+    ruta = resolver_ruta_recurso(valor, BASE_DIR)
+    try:
+        return str(ruta.resolve().relative_to(BASE_DIR))
+    except ValueError:
+        return valor
 
 
 def _normalizar_bloques(bloques: dict[str, dict]) -> dict[str, dict]:
@@ -184,6 +194,7 @@ def _normalizar_bloques(bloques: dict[str, dict]) -> dict[str, dict]:
         imagen = base.get("imagen", "")
         if not isinstance(imagen, str):
             imagen = ""
+        imagen = _ruta_imagen_guardada(imagen)
         descripcion = base.get("descripcion", "")
         if not isinstance(descripcion, str):
             descripcion = ""
@@ -1020,8 +1031,9 @@ class PaletteEditorWidget(QWidget):
             return
         if hasattr(ventana, "last_image_dir"):
             ventana.last_image_dir = str(Path(ruta).parent)
-        self.bloques[self.slot]["imagen"] = ruta
-        self.imagen_input.setText(ruta)
+        ruta_guardada = _ruta_imagen_guardada(ruta)
+        self.bloques[self.slot]["imagen"] = ruta_guardada
+        self.imagen_input.setText(ruta_guardada)
         self._actualizar_preview()
         self.status.setText("Imagen asignada (guarda los bloques para conservarla)")
 

@@ -10,7 +10,7 @@ from pathlib import Path
 
 from PIL import Image, ImageSequence
 
-from rutas_app import resolver_base_dir
+from rutas_app import resolver_base_dir, resolver_ruta_recurso
 
 os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 pygame = importlib.import_module("pygame")
@@ -56,6 +56,7 @@ TIEMPO_DETENIDO = 1.0
 TIEMPO_PENALIZACION = 10.0
 DURACION_ANIMACION_PENALIZACION = 1.0
 VELOCIDAD_PENALIZACION = TIEMPO_PENALIZACION / DURACION_ANIMACION_PENALIZACION
+VELOCIDAD_CUENTA_REGRESIVA_HH = 60.0
 ESPERA_REINICIO_NIVEL = 3.0
 FACTOR_VELOCIDAD_MOVILES = 1.1
 PALETA_RETRO = [
@@ -403,9 +404,7 @@ def cargar_primera_pantalla() -> str:
 def _ruta_imagen(valor: str) -> Path | None:
     if not valor:
         return None
-    ruta = Path(valor)
-    if not ruta.is_absolute():
-        ruta = BASE_DIR / ruta
+    ruta = resolver_ruta_recurso(valor, BASE_DIR)
     if ruta.suffix.lower() not in EXTENSIONES_IMAGEN:
         return None
     return ruta if ruta.is_file() else None
@@ -600,6 +599,8 @@ class Juego:
         self.caminando = False
         self.tiempo_detenido = 0.0
         self.penalizacion_restante = 0.0
+        self.bonus_hh_restante = 0
+        self.bonus_hh_acumulado = 0.0
         self.tiempo_restante = TIEMPO_INICIAL
         self.juego_terminado = False
         self.nivel_completado = False
@@ -1168,7 +1169,7 @@ class Juego:
                 int(round(self.x)), int(round(self.y)), self.ancho_jugador, self.alto_jugador
             )
             if rect_hh.colliderect(rect_jugador):
-                self._terminar_nivel()
+                self._iniciar_bonus_hh()
             return
 
         imagen, offset = preparada
@@ -1186,7 +1187,7 @@ class Juego:
             self.mascara_jugador.overlap(mascara_hh, (hh_x - jugador_x, hh_y - jugador_y))
             is not None
         ):
-            self._terminar_nivel()
+            self._iniciar_bonus_hh()
 
     def _colision_recogible(self, recogible: Recogible, y: float) -> bool:
         ancho, alto = recogible.mascara.get_size()
@@ -1303,6 +1304,39 @@ class Juego:
         if self.juego_terminado:
             return
         self._reiniciar_nivel_automatico(aumentar_velocidad=False)
+
+    def _iniciar_bonus_hh(self) -> None:
+        if self.juego_terminado or self.bonus_hh_restante > 0:
+            return
+        self.bonus_hh_restante = max(0, int(math.ceil(self.tiempo_restante)))
+        self.bonus_hh_acumulado = 0.0
+        self.hh = None
+        self.teclas.clear()
+        self.tiempo_detenido = 0.0
+        if self.bonus_hh_restante <= 0:
+            self._finalizar_bonus_hh()
+
+    def _actualizar_bonus_hh(self, dt: float) -> None:
+        if self.bonus_hh_restante <= 0:
+            return
+        self.bonus_hh_acumulado += dt * VELOCIDAD_CUENTA_REGRESIVA_HH
+        if self.bonus_hh_acumulado < 1.0:
+            return
+        self.bonus_hh_acumulado -= 1.0
+        self.bonus_hh_restante -= 1
+        self.puntuacion += PUNTOS_POR_SEGUNDO
+        self.tiempo_restante = max(0.0, self.tiempo_restante - 1.0)
+        if self.bonus_hh_restante <= 0:
+            self._finalizar_bonus_hh()
+
+    def _finalizar_bonus_hh(self) -> None:
+        self.bonus_hh_restante = 0
+        self.bonus_hh_acumulado = 0.0
+        self.tiempo_restante = 0.0
+        self.juego_terminado = True
+        self.nivel_completado = True
+        self.tiempo_reinicio = ESPERA_REINICIO_NIVEL
+        self.teclas.clear()
 
     def _terminar_nivel(self) -> None:
         if self.juego_terminado:
@@ -1629,6 +1663,9 @@ class Juego:
         self.penalizacion_restante -= descuento
 
     def _actualizar(self, dt: float) -> None:
+        if self.bonus_hh_restante > 0:
+            self._actualizar_bonus_hh(dt)
+            return
         if self.juego_terminado:
             if self.nivel_completado:
                 self.tiempo_reinicio -= dt

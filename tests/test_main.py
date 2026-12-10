@@ -386,6 +386,18 @@ def test_palette_imagen_preview_y_persistencia(qapp, tmp_path):
     assert recargados[palette.slot]["imagen"] == str(ruta_imagen)
 
 
+def test_ruta_imagen_editor_rebasa_assets_a_base_dir(monkeypatch, tmp_path):
+    base = tmp_path / "instalado"
+    sprite = base / "assets" / "sprites" / "city.gif"
+    sprite.parent.mkdir(parents=True)
+    sprite.write_bytes(b"GIF89a")
+    monkeypatch.setattr(main, "BASE_DIR", base)
+
+    absoluta = "/home/otro/keystone/assets/sprites/city.gif"
+    assert main._ruta_imagen(absoluta) == sprite
+    assert main._ruta_imagen_guardada(absoluta) == "assets/sprites/city.gif"
+
+
 def test_renderizar_nivel_incluye_imagenes_y_colores(qapp, tmp_path):
     bloques = main.cargar_bloques()
     ruta_imagen = tmp_path / "rojo.png"

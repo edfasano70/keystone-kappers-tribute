@@ -2,7 +2,7 @@
 
 Editor de niveles en PyQt6 y juego en pygame para Keystone Kappers Tribute.
 
-Versión actual: **0.9.1**.
+Versión actual: **1.0.0**.
 
 ## Capturas
 
@@ -29,6 +29,7 @@ escaleras decorativas colocadas en la capa `Foreground`.
 ```
 main.py            # juego pygame
 main_editor.py     # editor PyQt6
+rutas_app.py       # resolución de rutas de datos/recursos
 assets/fonts/      # fuente PressStart2P del HUD y la ayuda
 assets/sounds/     # efectos de sonido (jump, step, take, loose)
 assets/sprites/    # sprites del juego (K, pelota, suelo, ciudad, escaleras...)
@@ -36,6 +37,7 @@ Level01.json      # proyecto completo: bloques, pantallas y personaje principal
 niveles/           # espejo de cada pantalla como <nombre>.json
 icon.png           # icono de la app
 resources/         # iconos SVG del editor
+packaging/         # scripts para generar el paquete .deb
 tests/             # pytest
 docs/              # capturas del README
 pyproject.toml     # metadatos, dependencias y configuración de ruff/pytest
@@ -92,9 +94,13 @@ Genera un paquete instalable con PyInstaller y `dpkg-deb`:
 ```
 
 El paquete se escribe en `deb/keystone-kappers_<versión>_<arquitectura>.deb`. Incluye el
-juego, el editor, los accesos directos y los datos base. Al arrancar, los datos editables
-se copian a `~/.local/share/keystone-kappers`; los assets y recursos se actualizan desde
-`/usr/share/keystone-kappers`.
+juego, el editor, los accesos directos y los datos base. Los ejecutables del juego y del
+editor son binarios únicos de PyInstaller (`--onefile`) que incluyen Python y todas las
+dependencias; no requieren Python instalado. Al arrancar, los datos editables se copian a
+`~/.local/share/keystone-kappers`; los assets y recursos se actualizan desde
+`/usr/share/keystone-kappers`. El lanzador guarda un hash de los datos empaquetados y,
+cuando cambia, actualiza `Level01.json` y los niveles de la copia local (los niveles extra
+se conservan).
 
 Comandos instalados:
 
@@ -175,8 +181,9 @@ La ventana se titula **Keystone Kappers Tribute - <proyecto sin extensión>**.
   llegar a un borde usa la conexión de esa pantalla; si no existe, se detiene. Si toca un
   bloque `Teleport` enlazado como salida, aparece en el teleport de entrada y puede
   invertir su dirección.
-- Si HH toca a K, se termina el nivel sumando 100 puntos por cada segundo restante, igual
-  que con el bloque `E`.
+- Si K atrapa a HH, se inicia una cuenta regresiva rápida del cronómetro hasta 0; por
+  cada segundo descontado se suman 100 puntos. Al llegar a 0 termina el nivel y se
+  reinicia automáticamente como con el bloque `E`.
 - Si HH toca el bloque finish (`E`) con píxeles visibles, se provoca GAME OVER inmediato:
   K pierde todas las vidas y no se suman puntos.
 - Si K sale por un lado y ese lado tiene una pantalla conectada, cambia a ella. Las
