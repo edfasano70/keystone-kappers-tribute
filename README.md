@@ -155,6 +155,9 @@ La ventana se titula **Keystone Kappers Tribute - <proyecto sin extensión>**.
   aparece **GAME OVER** centrado en pantalla y el juego se detiene (`F2` reinicia).
 - Puntuación en la fila 0, columna 7, dibujada con los mismos frames de `numbers.gif`
   teñidos de blanco; cada maleta o bolsa de oro recogida suma 50 puntos.
+- El récord se guarda en `record.json` y se muestra como **HS** seguido de la mejor
+  puntuación en la esquina superior derecha, con las letras de `alphabet.gif` y los
+  frames de `numbers.gif`.
 - El bloque **finish** termina el nivel y añade 100 puntos por cada segundo restante.
 - Al completar el nivel, tras 3 segundos se reinicia automáticamente conservando la
   puntuación y las vidas; el cronómetro vuelve a 90 s y las pelotas, biplanos, Market

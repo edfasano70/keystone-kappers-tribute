@@ -10,3 +10,4 @@ deb/*
 .ruff_cache/
 .mypy_cache/
 config.xml
+record.json

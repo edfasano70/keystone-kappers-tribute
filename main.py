@@ -17,6 +17,7 @@ pygame = importlib.import_module("pygame")
 
 BASE_DIR = resolver_base_dir()
 PROYECTO_FILE = BASE_DIR / "Level01.json"
+RECORD_FILE = BASE_DIR / "record.json"
 NIVELES_DIR = BASE_DIR / "niveles"
 LOGO_FILE = BASE_DIR / "icon.png"
 SONIDOS_DIR = BASE_DIR / "assets" / "sounds"
@@ -27,6 +28,7 @@ SPRITE_SALTO = BASE_DIR / "assets" / "sprites" / "k_jump.gif"
 SPRITE_AGACHADO = BASE_DIR / "assets" / "sprites" / "k_down.gif"
 SPRITE_VIDA = BASE_DIR / "assets" / "sprites" / "k_live.gif"
 SPRITE_NUMEROS = BASE_DIR / "assets" / "sprites" / "numbers.gif"
+SPRITE_ALFABETO = BASE_DIR / "assets" / "sprites" / "alphabet.gif"
 ESCALA_DURACION_REPOSO = 2.0
 FACTOR_VELOCIDAD_ANIMACION = 0.5
 
@@ -120,6 +122,27 @@ def _leer_json(ruta: Path):
             return json.load(archivo)
     except (FileNotFoundError, json.JSONDecodeError):
         return None
+
+
+def cargar_record() -> int:
+    datos = _leer_json(RECORD_FILE)
+    if isinstance(datos, dict):
+        valor = datos.get("puntuacion", datos.get("record", 0))
+    else:
+        valor = datos
+    try:
+        return max(0, int(valor))
+    except (TypeError, ValueError):
+        return 0
+
+
+def guardar_record(puntuacion: int) -> None:
+    try:
+        RECORD_FILE.parent.mkdir(parents=True, exist_ok=True)
+        with open(RECORD_FILE, "w", encoding="utf-8") as archivo:
+            json.dump({"puntuacion": int(puntuacion)}, archivo, ensure_ascii=False)
+    except OSError:
+        pass
 
 
 def _normalizar_bloque(clave: str, datos) -> dict:
@@ -605,11 +628,13 @@ class Juego:
         self.juego_terminado = False
         self.nivel_completado = False
         self.puntuacion = 0
+        self.record = cargar_record()
         self.vidas = VIDAS_INICIALES
         self.multiplicador_velocidad_moviles = 1.0
         self.tiempo_reinicio = 0.0
         self.frames_vida, self.duraciones_vida = _cargar_frames_gif(SPRITE_VIDA)
         self.frames_numeros, _ = _cargar_frames_gif(SPRITE_NUMEROS)
+        self.frames_alfabeto, _ = _cargar_frames_gif(SPRITE_ALFABETO)
         self.indice_frame_vida = 0
         self.tiempo_frame_vida = 0.0
         self.mascara_jugador, self.offset_colision_jugador = self._construir_mascara_jugador()
@@ -639,6 +664,7 @@ class Juego:
         self.ayuda_visible = False
         self.cache_fuentes: dict[tuple[int, bool], pygame.font.Font] = {}
         self.cache_digitos: dict[tuple[int, tuple[int, int, int]], pygame.Surface] = {}
+        self.cache_letras: dict[tuple[int, tuple[int, int, int]], pygame.Surface] = {}
 
     def _extraer_jugador(self, capas: dict[str, list[list[int]]]) -> tuple[int, int] | None:
         for capa in ("main", "foreground", "background"):
@@ -1278,12 +1304,20 @@ class Juego:
             self._actualizar_mascara_moviles()
 
         if recogidos:
-            self.puntuacion += recogidos * PUNTOS_RECOGIBLE
+            self._sumar_puntos(recogidos * PUNTOS_RECOGIBLE)
             self._reproducir_sonido("take")
         if peligro:
             self._reproducir_sonido("loose")
             self.tiempo_detenido = TIEMPO_DETENIDO
             self.penalizacion_restante += TIEMPO_PENALIZACION
+
+    def _sumar_puntos(self, puntos: int) -> None:
+        if puntos <= 0:
+            return
+        self.puntuacion += puntos
+        if self.puntuacion > self.record:
+            self.record = self.puntuacion
+            guardar_record(self.record)
 
     def _perder_vida(self) -> None:
         if self.vidas <= 0:
@@ -1324,7 +1358,7 @@ class Juego:
             return
         self.bonus_hh_acumulado -= 1.0
         self.bonus_hh_restante -= 1
-        self.puntuacion += PUNTOS_POR_SEGUNDO
+        self._sumar_puntos(PUNTOS_POR_SEGUNDO)
         self.tiempo_restante = max(0.0, self.tiempo_restante - 1.0)
         if self.bonus_hh_restante <= 0:
             self._finalizar_bonus_hh()
@@ -1342,7 +1376,7 @@ class Juego:
         if self.juego_terminado:
             return
         segundos = max(0, int(math.ceil(self.tiempo_restante)))
-        self.puntuacion += segundos * PUNTOS_POR_SEGUNDO
+        self._sumar_puntos(segundos * PUNTOS_POR_SEGUNDO)
         self.juego_terminado = True
         self.nivel_completado = True
         self.tiempo_reinicio = ESPERA_REINICIO_NIVEL
@@ -2016,6 +2050,20 @@ class Juego:
             self.cache_digitos[clave] = frame
         return frame
 
+    def _frame_letra_hud(self, letra: str, color: tuple[int, int, int]) -> pygame.Surface | None:
+        if len(letra) != 1:
+            return None
+        indice = ord(letra.upper()) - ord("A")
+        if indice < 0 or indice >= len(self.frames_alfabeto):
+            return None
+        clave = (indice, color)
+        frame = self.cache_letras.get(clave)
+        if frame is None:
+            mascara = pygame.mask.from_surface(self.frames_alfabeto[indice])
+            frame = mascara.to_surface(setcolor=(*color, 255), unsetcolor=(0, 0, 0, 0))
+            self.cache_letras[clave] = frame
+        return frame
+
     def _dibujar_hud_valor(
         self,
         superficie: pygame.Surface,
@@ -2054,6 +2102,25 @@ class Juego:
         else:
             x = 7 * TAM_BLOQUE
         self._dibujar_hud_valor(superficie, texto, (255, 255, 255), False, x, y=4)
+
+    def _dibujar_record(self, superficie: pygame.Surface) -> None:
+        color = (255, 255, 255)
+        letras = [self._frame_letra_hud(letra, color) for letra in "HS"]
+        frames = [self._frame_digito_hud(int(digito), color) for digito in str(self.record)]
+        if all(letras) and frames and all(frames):
+            ancho = sum(frame.get_width() for frame in letras) + 4
+            ancho += sum(frame.get_width() for frame in frames)
+            x = ANCHO - ancho - 4
+            y = 4
+            for frame in letras:
+                superficie.blit(frame, (x, y))
+                x += frame.get_width()
+            x += 4
+            for frame in frames:
+                superficie.blit(frame, (x, y))
+                x += frame.get_width()
+            return
+        self._dibujar_hud_valor(superficie, f"HS {self.record}", color, True, y=4)
 
     def _dibujar_vidas(self, superficie: pygame.Surface) -> None:
         if not self.frames_vida:
@@ -2114,6 +2181,7 @@ class Juego:
         self._dibujar_vidas(self.superficie_juego)
         self._dibujar_cronometro(self.superficie_juego)
         self._dibujar_puntuacion(self.superficie_juego)
+        self._dibujar_record(self.superficie_juego)
         self._dibujar_game_over(self.superficie_juego)
 
         pantalla = pygame.display.get_surface()

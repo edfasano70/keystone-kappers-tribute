@@ -18,6 +18,7 @@ FILAS = juego.FILAS
 @pytest.fixture(autouse=True)
 def _proyecto_aislado(tmp_path, monkeypatch):
     monkeypatch.setattr(juego, "PROYECTO_FILE", tmp_path / "Level01.json")
+    monkeypatch.setattr(juego, "RECORD_FILE", tmp_path / "record.json")
 
 
 @pytest.fixture(scope="module")
@@ -1211,6 +1212,59 @@ def test_cronometro_regresivo_detiene_juego(pygame_display, monkeypatch, tmp_pat
     x, y = partida.x, partida.y
     partida._actualizar(1.0)
     assert (partida.x, partida.y) == (x, y)
+
+
+def test_record_persistente_y_hud_top(pygame_display, monkeypatch, tmp_path):
+    k_gif = _crear_gif(tmp_path / "k.gif", tamano=(32, 64))
+    bloques = {
+        "1": {
+            "letra": "K",
+            "tipo": "Player One",
+            "color": [255, 0, 0],
+            "imagen": str(k_gif),
+            "redimensionar": False,
+            "colisionable": True,
+        }
+    }
+    _escribir_proyecto(bloques)
+
+    matriz = [[VACIO for _ in range(COLS)] for _ in range(FILAS)]
+    matriz[0][0] = 1
+    niveles = tmp_path / "niveles"
+    niveles.mkdir()
+    _escribir_nivel(niveles / "test.json", matriz)
+
+    monkeypatch.setattr(juego, "NIVELES_DIR", niveles)
+    monkeypatch.setattr(juego, "SPRITE_REPOSO", k_gif)
+    monkeypatch.setattr(juego, "SPRITE_CARRERA", k_gif)
+    monkeypatch.setattr(juego, "SPRITE_SALTO", k_gif)
+    monkeypatch.setattr(juego, "SPRITE_AGACHADO", k_gif)
+    monkeypatch.setattr(juego, "SONIDOS_DIR", tmp_path / "sounds")
+    juego.RECORD_FILE.write_text(json.dumps({"puntuacion": 400}), encoding="utf-8")
+
+    partida = juego.Juego("test")
+    assert partida.record == 400
+    assert partida.puntuacion == 0
+
+    partida.puntuacion = 450
+    partida._sumar_puntos(120)
+    assert partida.puntuacion == 570
+    assert partida.record == 570
+    assert json.loads(juego.RECORD_FILE.read_text(encoding="utf-8")) == {"puntuacion": 570}
+
+    recargada = juego.Juego("test")
+    assert recargada.record == 570
+    assert len(recargada.frames_alfabeto) == 26
+    letra_t = recargada._frame_letra_hud("T", (255, 255, 255))
+    assert letra_t is not None
+    assert letra_t.get_size() == recargada.frames_numeros[0].get_size()
+
+    hud = pygame.Surface((juego.ANCHO, juego.ALTO), pygame.SRCALPHA)
+    recargada._dibujar_record(hud)
+    rect = hud.get_bounding_rect()
+    assert rect.width > 0
+    assert rect.bottom <= juego.ALTO_FRANJA_HUD
+    assert rect.right <= juego.ANCHO
 
 
 def test_finish_termina_nivel_y_suma_tiempo(pygame_display, monkeypatch, tmp_path):
