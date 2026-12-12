@@ -29,6 +29,8 @@ SPRITE_AGACHADO = BASE_DIR / "assets" / "sprites" / "k_down.gif"
 SPRITE_VIDA = BASE_DIR / "assets" / "sprites" / "k_live.gif"
 SPRITE_NUMEROS = BASE_DIR / "assets" / "sprites" / "numbers.gif"
 SPRITE_ALFABETO = BASE_DIR / "assets" / "sprites" / "alphabet.gif"
+SPRITE_SIMBOLOS = BASE_DIR / "assets" / "sprites" / "symbols.gif"
+SIMBOLOS = "!()/?"
 ESCALA_DURACION_REPOSO = 2.0
 FACTOR_VELOCIDAD_ANIMACION = 0.5
 
@@ -83,7 +85,6 @@ EXTENSIONES_IMAGEN = {".png", ".gif", ".jpeg", ".jpg"}
 NIVEL_INICIAL = "nivel1"
 TITULO_JUEGO = "Keystone Kappers Tribute"
 
-FONT_PATH = BASE_DIR / "assets" / "fonts" / "PressStart2P-vaV7.ttf"
 COLOR_FONDO_INICIAL = (50, 205, 50)
 COLOR_BARRAS = (0, 0, 0)
 
@@ -627,14 +628,38 @@ class Juego:
         self.tiempo_restante = TIEMPO_INICIAL
         self.juego_terminado = False
         self.nivel_completado = False
+        self.nivel_completado_numero = 0
         self.puntuacion = 0
         self.record = cargar_record()
+        self.nivel = 1
         self.vidas = VIDAS_INICIALES
         self.multiplicador_velocidad_moviles = 1.0
         self.tiempo_reinicio = 0.0
         self.frames_vida, self.duraciones_vida = _cargar_frames_gif(SPRITE_VIDA)
         self.frames_numeros, _ = _cargar_frames_gif(SPRITE_NUMEROS)
         self.frames_alfabeto, _ = _cargar_frames_gif(SPRITE_ALFABETO)
+        self.frames_simbolos, _ = _cargar_frames_gif(SPRITE_SIMBOLOS)
+        self.frames_numeros_media = [
+            pygame.transform.scale(
+                frame,
+                (max(1, frame.get_width() // 2), max(1, frame.get_height() // 2)),
+            )
+            for frame in self.frames_numeros
+        ]
+        self.frames_alfabeto_media = [
+            pygame.transform.scale(
+                frame,
+                (max(1, frame.get_width() // 2), max(1, frame.get_height() // 2)),
+            )
+            for frame in self.frames_alfabeto
+        ]
+        self.frames_simbolos_media = [
+            pygame.transform.scale(
+                frame,
+                (max(1, frame.get_width() // 2), max(1, frame.get_height() // 2)),
+            )
+            for frame in self.frames_simbolos
+        ]
         self.indice_frame_vida = 0
         self.tiempo_frame_vida = 0.0
         self.mascara_jugador, self.offset_colision_jugador = self._construir_mascara_jugador()
@@ -662,9 +687,10 @@ class Juego:
         self.pantalla_completa = False
         self.tamano_ventana = TAMANO_INICIAL
         self.ayuda_visible = False
-        self.cache_fuentes: dict[tuple[int, bool], pygame.font.Font] = {}
-        self.cache_digitos: dict[tuple[int, tuple[int, int, int]], pygame.Surface] = {}
-        self.cache_letras: dict[tuple[int, tuple[int, int, int]], pygame.Surface] = {}
+        self.confirmando_salida = False
+        self.cache_digitos: dict[tuple[int, tuple[int, int, int], float], pygame.Surface] = {}
+        self.cache_letras: dict[tuple[int, tuple[int, int, int], float], pygame.Surface] = {}
+        self.cache_simbolos: dict[tuple[int, tuple[int, int, int], float], pygame.Surface] = {}
 
     def _extraer_jugador(self, capas: dict[str, list[list[int]]]) -> tuple[int, int] | None:
         for capa in ("main", "foreground", "background"):
@@ -1319,6 +1345,10 @@ class Juego:
             self.record = self.puntuacion
             guardar_record(self.record)
 
+    def _subir_nivel(self) -> None:
+        self.nivel_completado_numero = self.nivel
+        self.nivel = min(99, self.nivel + 1)
+
     def _perder_vida(self) -> None:
         if self.vidas <= 0:
             return
@@ -1371,6 +1401,7 @@ class Juego:
         self.nivel_completado = True
         self.tiempo_reinicio = ESPERA_REINICIO_NIVEL
         self.teclas.clear()
+        self._subir_nivel()
 
     def _terminar_nivel(self) -> None:
         if self.juego_terminado:
@@ -1381,6 +1412,7 @@ class Juego:
         self.nivel_completado = True
         self.tiempo_reinicio = ESPERA_REINICIO_NIVEL
         self.teclas.clear()
+        self._subir_nivel()
 
     def _construir_mascara_jugador(self) -> tuple[pygame.Mask, tuple[int, int]]:
         mascaras = []
@@ -1697,6 +1729,8 @@ class Juego:
         self.penalizacion_restante -= descuento
 
     def _actualizar(self, dt: float) -> None:
+        if self.confirmando_salida:
+            return
         if self.bonus_hh_restante > 0:
             self._actualizar_bonus_hh(dt)
             return
@@ -1845,8 +1879,16 @@ class Juego:
                         self.ayuda_visible = False
                         self.teclas.clear()
                     continue
+                if self.confirmando_salida:
+                    if evento.key == pygame.K_y:
+                        self.corriendo = False
+                    elif evento.key in (pygame.K_n, pygame.K_ESCAPE):
+                        self.confirmando_salida = False
+                        self.teclas.clear()
+                    continue
                 if evento.key == pygame.K_ESCAPE:
-                    self.corriendo = False
+                    self.confirmando_salida = True
+                    self.teclas.clear()
                 elif evento.key in (pygame.K_F1, pygame.K_h):
                     self.ayuda_visible = True
                     self.teclas.clear()
@@ -1888,6 +1930,7 @@ class Juego:
     def _reiniciar_nivel_automatico(self, aumentar_velocidad: bool = True) -> None:
         puntuacion = self.puntuacion
         vidas = self.vidas
+        nivel = self.nivel
         multiplicador = self.multiplicador_velocidad_moviles
         if aumentar_velocidad:
             multiplicador *= FACTOR_VELOCIDAD_MOVILES
@@ -1898,6 +1941,7 @@ class Juego:
         self.__init__(self.nombre_inicial)
         self.puntuacion = puntuacion
         self.vidas = vidas
+        self.nivel = nivel
         self.multiplicador_velocidad_moviles = multiplicador
         self.pantalla_completa = pantalla_completa
         self.tamano_ventana = tamano_ventana
@@ -1978,17 +2022,6 @@ class Juego:
                 ),
             )
 
-    def _fuente_ayuda(self, tamano: int, negrita: bool = False) -> pygame.font.Font:
-        clave = (tamano, negrita)
-        fuente = self.cache_fuentes.get(clave)
-        if fuente is None:
-            if FONT_PATH.exists():
-                fuente = pygame.font.Font(str(FONT_PATH), tamano)
-            else:
-                fuente = pygame.font.SysFont("monospace", tamano, bold=negrita)
-            self.cache_fuentes[clave] = fuente
-        return fuente
-
     def _dibujar_ayuda(self, pantalla: pygame.Surface) -> None:
         ancho, alto = pantalla.get_size()
         velo = pygame.Surface((ancho, alto), pygame.SRCALPHA)
@@ -2003,66 +2036,180 @@ class Juego:
             ancho_panel,
             alto_panel,
         )
-        pygame.draw.rect(pantalla, (28, 28, 36), panel, border_radius=12)
-        pygame.draw.rect(pantalla, (255, 152, 0), panel, 2, border_radius=12)
+        pygame.draw.rect(pantalla, (28, 28, 36), panel)
+        pygame.draw.rect(pantalla, (255, 152, 0), panel, 4)
 
-        titulo = self._fuente_ayuda(max(22, int(alto * 0.04)), True).render(
-            "CONTROLES", True, (255, 184, 77)
-        )
-        pantalla.blit(
-            titulo,
-            titulo.get_rect(center=(panel.centerx, panel.y + int(alto_panel * 0.11))),
+        self._dibujar_texto_alfabeto(
+            pantalla,
+            "CONTROLS",
+            (255, 184, 77),
+            y=panel.y + int(alto_panel * 0.11),
+            centro_x=panel.centerx,
+            escala=1.0,
         )
 
         tamano_linea = max(16, int(alto * 0.025))
-        fuente = self._fuente_ayuda(tamano_linea)
-        lineas = [
-            "← / →     Mover a K",
-            "Espacio   Saltar",
-            "↓         Agacharse / caída rápida",
-            "F1 / H    Mostrar / cerrar ayuda",
-            "F11       Pantalla completa",
-            "F2        Reiniciar partida",
-            "Esc       Cerrar ayuda / salir",
+        filas = [
+            ("LEFT RIGHT", "MOVE K"),
+            ("SPACE", "JUMP"),
+            ("DOWN", "CROUCH OR FALL"),
+            ("F1 OR H", "TOGGLE HELP"),
+            ("F11", "FULLSCREEN"),
+            ("F2", "RESTART GAME"),
+            ("ESC", "CLOSE OR EXIT"),
         ]
+        x_etiqueta = panel.x + int(ancho_panel * 0.08)
+        x_accion = panel.x + int(ancho_panel * 0.44)
         y = panel.y + int(alto_panel * 0.22)
-        for linea in lineas:
-            texto = fuente.render(linea, True, (235, 235, 245))
-            pantalla.blit(texto, (panel.x + int(ancho_panel * 0.08), y))
+        for etiqueta, accion in filas:
+            self._dibujar_texto_alfabeto(
+                pantalla,
+                etiqueta,
+                (235, 235, 245),
+                y=y,
+                x=x_etiqueta,
+                escala=0.5,
+            )
+            self._dibujar_texto_alfabeto(
+                pantalla,
+                accion,
+                (235, 235, 245),
+                y=y,
+                x=x_accion,
+                escala=0.5,
+            )
             y += int(tamano_linea * 1.65)
 
-        pie = self._fuente_ayuda(max(14, int(alto * 0.021))).render(
-            "Pulsa F1, H o Esc para cerrar", True, (180, 180, 190)
-        )
-        pantalla.blit(
-            pie,
-            pie.get_rect(center=(panel.centerx, panel.bottom - int(alto_panel * 0.07))),
+        self._dibujar_texto_alfabeto(
+            pantalla,
+            "ESC TO CLOSE",
+            (180, 180, 190),
+            y=panel.bottom - int(alto_panel * 0.07),
+            centro_x=panel.centerx,
+            escala=1.0,
         )
 
-    def _frame_digito_hud(self, digito: int, color: tuple[int, int, int]) -> pygame.Surface | None:
-        if digito < 0 or digito >= len(self.frames_numeros):
+    def _frame_digito_hud(
+        self,
+        digito: int,
+        color: tuple[int, int, int],
+        escala: float = 1.0,
+    ) -> pygame.Surface | None:
+        frames = self.frames_numeros_media if escala == 0.5 else self.frames_numeros
+        if digito < 0 or digito >= len(frames):
             return None
-        clave = (digito, color)
+        clave = (digito, color, escala)
         frame = self.cache_digitos.get(clave)
         if frame is None:
-            mascara = pygame.mask.from_surface(self.frames_numeros[digito])
+            mascara = pygame.mask.from_surface(frames[digito])
             frame = mascara.to_surface(setcolor=(*color, 255), unsetcolor=(0, 0, 0, 0))
             self.cache_digitos[clave] = frame
         return frame
 
-    def _frame_letra_hud(self, letra: str, color: tuple[int, int, int]) -> pygame.Surface | None:
+    def _frame_letra_hud(
+        self,
+        letra: str,
+        color: tuple[int, int, int],
+        escala: float = 1.0,
+    ) -> pygame.Surface | None:
+        frames = self.frames_alfabeto_media if escala == 0.5 else self.frames_alfabeto
         if len(letra) != 1:
             return None
         indice = ord(letra.upper()) - ord("A")
-        if indice < 0 or indice >= len(self.frames_alfabeto):
+        if indice < 0 or indice >= len(frames):
             return None
-        clave = (indice, color)
+        clave = (indice, color, escala)
         frame = self.cache_letras.get(clave)
         if frame is None:
-            mascara = pygame.mask.from_surface(self.frames_alfabeto[indice])
+            mascara = pygame.mask.from_surface(frames[indice])
             frame = mascara.to_surface(setcolor=(*color, 255), unsetcolor=(0, 0, 0, 0))
             self.cache_letras[clave] = frame
         return frame
+
+    def _frame_simbolo_hud(
+        self,
+        caracter: str,
+        color: tuple[int, int, int],
+        escala: float = 1.0,
+    ) -> pygame.Surface | None:
+        indice = SIMBOLOS.find(caracter)
+        if indice < 0:
+            return None
+        frames = self.frames_simbolos_media if escala == 0.5 else self.frames_simbolos
+        if indice >= len(frames):
+            return self._simbolo_procedural(caracter, color, escala)
+        clave = (indice, color, escala)
+        frame = self.cache_simbolos.get(clave)
+        if frame is None:
+            mascara = pygame.mask.from_surface(frames[indice])
+            frame = mascara.to_surface(setcolor=(*color, 255), unsetcolor=(0, 0, 0, 0))
+            self.cache_simbolos[clave] = frame
+        return frame
+
+    def _simbolo_procedural(
+        self,
+        caracter: str,
+        color: tuple[int, int, int],
+        escala: float,
+    ) -> pygame.Surface:
+        ancho = max(1, int(8 * escala))
+        alto = max(1, int(16 * escala))
+        grosor = max(1, int(2 * escala))
+        superficie = pygame.Surface((ancho, alto), pygame.SRCALPHA)
+        if caracter == "!":
+            x = (ancho - grosor) // 2
+            alto_barra = max(1, int(10 * escala))
+            alto_punto = max(1, int(3 * escala))
+            pygame.draw.rect(superficie, color, (x, 0, grosor, alto_barra))
+            pygame.draw.rect(
+                superficie,
+                color,
+                (x, alto - alto_punto, grosor, alto_punto),
+            )
+        elif caracter == "(":
+            pygame.draw.lines(
+                superficie,
+                color,
+                False,
+                [(ancho - 1, 1), (max(0, ancho // 3), alto // 2), (ancho - 1, alto - 2)],
+                grosor,
+            )
+        elif caracter == ")":
+            pygame.draw.lines(
+                superficie,
+                color,
+                False,
+                [(0, 1), (max(0, ancho - 1 - ancho // 3), alto // 2), (0, alto - 2)],
+                grosor,
+            )
+        elif caracter == "/":
+            pygame.draw.line(
+                superficie,
+                color,
+                (max(0, ancho - 1), max(0, alto - 1)),
+                (0, 0),
+                grosor,
+            )
+        elif caracter == "?":
+            pygame.draw.rect(superficie, color, (1, 0, max(1, ancho - 2), grosor))
+            pygame.draw.rect(
+                superficie,
+                color,
+                (max(0, ancho - 1 - grosor), 0, grosor, alto // 2),
+            )
+            pygame.draw.rect(
+                superficie,
+                color,
+                (1, alto // 2 - grosor, max(1, ancho - 1 - grosor), grosor),
+            )
+            x = (ancho - grosor) // 2
+            pygame.draw.rect(superficie, color, (x, alto // 2, grosor, alto // 4))
+            pygame.draw.rect(
+                superficie,
+                color,
+                (x, alto - grosor, grosor, grosor),
+            )
+        return superficie
 
     def _dibujar_hud_valor(
         self,
@@ -2073,24 +2220,17 @@ class Juego:
         x_izquierda: int = 4,
         y: int | None = None,
     ) -> None:
-        if texto.isdigit():
-            frames = [self._frame_digito_hud(int(digito), color) for digito in texto]
-            if all(frames):
-                ancho = sum(frame.get_width() for frame in frames)
-                alto = max(frame.get_height() for frame in frames)
-                x = ANCHO - ancho - 4 if derecha else x_izquierda
-                if y is None:
-                    y = (ALTO_FRANJA_HUD - alto) // 2
-                for frame in frames:
-                    superficie.blit(frame, (x, y))
-                    x += frame.get_width()
-                return
-        fuente = self._fuente_ayuda(20, True)
-        render = fuente.render(texto, True, color)
+        frames = [self._frame_digito_hud(int(digito), color) for digito in texto]
+        if not all(frames):
+            return
+        ancho = sum(frame.get_width() for frame in frames)
+        alto = max(frame.get_height() for frame in frames)
+        x = ANCHO - ancho - 4 if derecha else x_izquierda
         if y is None:
-            y = (ALTO_FRANJA_HUD - render.get_height()) // 2
-        x = ANCHO - render.get_width() - 4 if derecha else x_izquierda
-        superficie.blit(render, (x, y))
+            y = (ALTO_FRANJA_HUD - alto) // 2
+        for frame in frames:
+            superficie.blit(frame, (x, y))
+            x += frame.get_width()
 
     def _dibujar_puntuacion(self, superficie: pygame.Surface) -> None:
         texto = str(self.puntuacion)
@@ -2103,24 +2243,82 @@ class Juego:
             x = 7 * TAM_BLOQUE
         self._dibujar_hud_valor(superficie, texto, (255, 255, 255), False, x, y=4)
 
+    def _dibujar_nivel(self, superficie: pygame.Surface) -> None:
+        texto = f"{self.nivel:02d}"
+        frames = [self._frame_digito_hud(int(digito), (255, 255, 255)) for digito in texto]
+        if all(frames):
+            ancho = sum(frame.get_width() for frame in frames)
+            x = (ANCHO - ancho) // 2
+        else:
+            x = ANCHO // 2
+        self._dibujar_hud_valor(superficie, texto, (255, 255, 255), False, x, y=4)
+
+    def _dibujar_texto_alfabeto(
+        self,
+        superficie: pygame.Surface,
+        texto: str,
+        color: tuple[int, int, int],
+        y: int,
+        x: int | None = None,
+        centro_x: int | None = None,
+        escala: float = 1.0,
+        sombra: bool = False,
+    ) -> None:
+        piezas = self._piezas_texto_alfabeto(texto, color, escala)
+        ancho = sum(ancho for _, ancho in piezas)
+        if centro_x is not None:
+            x = centro_x - ancho // 2
+        elif x is None:
+            x = (ANCHO - ancho) // 2
+        if sombra:
+            sombra_piezas = self._piezas_texto_alfabeto(texto, (0, 0, 0), escala)
+            sombra_x = x + 2
+            for pieza, ancho_pieza in sombra_piezas:
+                if pieza is not None:
+                    superficie.blit(pieza, (sombra_x, y + 2))
+                sombra_x += ancho_pieza
+        for pieza, ancho_pieza in piezas:
+            if pieza is not None:
+                superficie.blit(pieza, (x, y))
+            x += ancho_pieza
+
+    def _piezas_texto_alfabeto(
+        self,
+        texto: str,
+        color: tuple[int, int, int],
+        escala: float = 1.0,
+    ) -> list[tuple[pygame.Surface | None, int]]:
+        piezas = []
+        ancho_espacio = max(1, int((TAM_BLOQUE // 2) * escala))
+        for caracter in texto:
+            frame = self._frame_letra_hud(caracter, color, escala)
+            if frame is None and caracter.isdigit():
+                frame = self._frame_digito_hud(int(caracter), color, escala)
+            if frame is None:
+                frame = self._frame_simbolo_hud(caracter, color, escala)
+            if frame is not None:
+                piezas.append((frame, frame.get_width()))
+            else:
+                piezas.append((None, ancho_espacio))
+        return piezas
+
     def _dibujar_record(self, superficie: pygame.Surface) -> None:
         color = (255, 255, 255)
-        letras = [self._frame_letra_hud(letra, color) for letra in "HS"]
+        letras = [self._frame_letra_hud(letra, color) for letra in "HI"]
         frames = [self._frame_digito_hud(int(digito), color) for digito in str(self.record)]
-        if all(letras) and frames and all(frames):
-            ancho = sum(frame.get_width() for frame in letras) + 4
-            ancho += sum(frame.get_width() for frame in frames)
-            x = ANCHO - ancho - 4
-            y = 4
-            for frame in letras:
-                superficie.blit(frame, (x, y))
-                x += frame.get_width()
-            x += 4
-            for frame in frames:
-                superficie.blit(frame, (x, y))
-                x += frame.get_width()
+        if not (all(letras) and frames and all(frames)):
             return
-        self._dibujar_hud_valor(superficie, f"HS {self.record}", color, True, y=4)
+        ancho = sum(frame.get_width() for frame in letras) + 4
+        ancho += sum(frame.get_width() for frame in frames)
+        x = ANCHO - ancho - 4
+        y = 4
+        for frame in letras:
+            superficie.blit(frame, (x, y))
+            x += frame.get_width()
+        x += 4
+        for frame in frames:
+            superficie.blit(frame, (x, y))
+            x += frame.get_width()
 
     def _dibujar_vidas(self, superficie: pygame.Surface) -> None:
         if not self.frames_vida:
@@ -2158,12 +2356,41 @@ class Juego:
     def _dibujar_game_over(self, superficie: pygame.Surface) -> None:
         if not (self.juego_terminado and self.vidas <= 0):
             return
-        fuente = self._fuente_ayuda(56, True)
-        sombra = fuente.render("GAME OVER", True, (0, 0, 0))
-        texto = fuente.render("GAME OVER", True, (255, 80, 80))
-        rect = texto.get_rect(center=(ANCHO // 2, ALTO // 2))
-        superficie.blit(sombra, rect.move(4, 4))
-        superficie.blit(texto, rect)
+        alto = self.frames_alfabeto[0].get_height() if self.frames_alfabeto else 16
+        self._dibujar_texto_alfabeto(
+            superficie,
+            "GAME OVER",
+            (255, 80, 80),
+            y=(ALTO - alto) // 2,
+            sombra=True,
+        )
+
+    def _dibujar_confirmacion_salida(self, superficie: pygame.Surface) -> None:
+        if not self.confirmando_salida:
+            return
+        velo = pygame.Surface((ANCHO, ALTO), pygame.SRCALPHA)
+        velo.fill((0, 0, 0, 170))
+        superficie.blit(velo, (0, 0))
+        alto = self.frames_alfabeto[0].get_height() if self.frames_alfabeto else 16
+        self._dibujar_texto_alfabeto(
+            superficie,
+            "ARE YOU SURE? (Y/N)",
+            (255, 255, 255),
+            y=(ALTO - alto) // 2,
+        )
+
+    def _dibujar_nivel_completado(self, superficie: pygame.Surface) -> None:
+        if not self.nivel_completado or self.nivel_completado_numero <= 0:
+            return
+        texto = f"LEVEL {self.nivel_completado_numero:02d} COMPLETE!"
+        alto = self.frames_alfabeto[0].get_height() if self.frames_alfabeto else 16
+        self._dibujar_texto_alfabeto(
+            superficie,
+            texto,
+            (255, 255, 255),
+            y=(ALTO - alto) // 2,
+            sombra=True,
+        )
 
     def _dibujar(self) -> None:
         self.superficie_juego.blit(self.fondo, (0, 0))
@@ -2181,8 +2408,11 @@ class Juego:
         self._dibujar_vidas(self.superficie_juego)
         self._dibujar_cronometro(self.superficie_juego)
         self._dibujar_puntuacion(self.superficie_juego)
+        self._dibujar_nivel(self.superficie_juego)
         self._dibujar_record(self.superficie_juego)
         self._dibujar_game_over(self.superficie_juego)
+        self._dibujar_nivel_completado(self.superficie_juego)
+        self._dibujar_confirmacion_salida(self.superficie_juego)
 
         pantalla = pygame.display.get_surface()
         if pantalla is None:
@@ -2218,7 +2448,7 @@ class Juego:
                 continue
             if not self.corriendo:
                 break
-            if not self.ayuda_visible:
+            if not self.ayuda_visible and not self.confirmando_salida:
                 self._actualizar(dt)
             self._dibujar()
 

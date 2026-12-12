@@ -2,7 +2,15 @@
 
 Editor de niveles en PyQt6 y juego en pygame para Keystone Kappers Tribute.
 
-Versión actual: **1.0.0**.
+Versión actual: **1.0.5**.
+
+## Novedades en 1.0.5
+
+- Ayuda `F1` / `H` en inglés, dibujada con `alphabet.gif`, `numbers.gif` y `symbols.gif`;
+  ya no requiere fuentes TTF.
+- Confirmación de salida `ARE YOU SURE? (Y/N)` y textos de `GAME OVER` y
+  `LEVEL XX COMPLETE!` con sprites.
+- Contador de nivel de dos dígitos y nuevo icono de la aplicación.
 
 ## Capturas
 
@@ -30,7 +38,6 @@ escaleras decorativas colocadas en la capa `Foreground`.
 main.py            # juego pygame
 main_editor.py     # editor PyQt6
 rutas_app.py       # resolución de rutas de datos/recursos
-assets/fonts/      # fuente PressStart2P del HUD y la ayuda
 assets/sounds/     # efectos de sonido (jump, step, take, loose)
 assets/sprites/    # sprites del juego (K, pelota, suelo, ciudad, escaleras...)
 Level01.json      # proyecto completo: bloques, pantallas y personaje principal
@@ -80,7 +87,14 @@ La pantalla inicial de este proyecto es `screen00`.
 - `F1` / `H`: mostrar u ocultar la ayuda (pausa el juego).
 - `F11`: alternar pantalla completa.
 - `F2`: reiniciar la partida desde la pantalla inicial.
-- `Esc`: cerrar la ayuda o salir.
+- `Esc`: cerrar la ayuda o pedir confirmación para salir; en el diálogo, `Y` sale y
+  `N` (o `Esc`) cancela.
+
+La ayuda de `F1` / `H` se muestra en inglés: el título `CONTROLS` y el pie `ESC TO CLOSE`
+usan tamaño completo; el resto usa las letras de `alphabet.gif` y los dígitos de
+`numbers.gif` al 50%. El juego no usa fuentes TTF: la puntuación y la simbología salen de
+`alphabet.gif`, `numbers.gif` y `symbols.gif` (5 frames: `!`, `(`, `)`, `/`, `?`; o de
+glifos procedurales si falta).
 
 La ventana es redimensionable y se puede maximizar. El juego se renderiza a 640×480 y se
 escala manteniendo la proporción 4:3 con letterboxing.
@@ -155,9 +169,12 @@ La ventana se titula **Keystone Kappers Tribute - <proyecto sin extensión>**.
   aparece **GAME OVER** centrado en pantalla y el juego se detiene (`F2` reinicia).
 - Puntuación en la fila 0, columna 7, dibujada con los mismos frames de `numbers.gif`
   teñidos de blanco; cada maleta o bolsa de oro recogida suma 50 puntos.
-- El récord se guarda en `record.json` y se muestra como **HS** seguido de la mejor
+- El récord se guarda en `record.json` y se muestra como **HI** seguido de la mejor
   puntuación en la esquina superior derecha, con las letras de `alphabet.gif` y los
   frames de `numbers.gif`.
+- Un contador de nivel de dos dígitos, centrado en la fila 0, empieza en **01** y sube
+  hasta **99** cada vez que K completa un nivel. Al completarlo se muestra en el centro
+  de la pantalla `LEVEL XX COMPLETE!` con las letras de `alphabet.gif`.
 - El bloque **finish** termina el nivel y añade 100 puntos por cada segundo restante.
 - Al completar el nivel, tras 3 segundos se reinicia automáticamente conservando la
   puntuación y las vidas; el cronómetro vuelve a 90 s y las pelotas, biplanos, Market

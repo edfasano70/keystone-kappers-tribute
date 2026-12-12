@@ -41,7 +41,7 @@ from rutas_app import resolver_base_dir, resolver_ruta_recurso
 PROGRAM_NAME = "kkle"
 PROGRAM_TITLE = "Keystone Kappers Level Editor"
 ABOUT_TITLE = "Keystone Kappers\nEditor de Niveles"
-PROGRAM_VERSION = "1.0.0"
+PROGRAM_VERSION = "1.0.5"
 PROGRAM_DESCRIPTION = "Editor de niveles para Keystone Kappers Tribute"
 
 BASE_DIR = resolver_base_dir()

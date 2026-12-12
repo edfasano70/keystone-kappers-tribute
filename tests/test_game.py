@@ -407,6 +407,7 @@ def test_reinicio_automatico_conserva_puntuacion_y_acelera_moviles(
 
     assert partida.puntuacion == 500 + 10 * juego.PUNTOS_POR_SEGUNDO
     assert partida.tiempo_reinicio == juego.ESPERA_REINICIO_NIVEL
+    assert partida.nivel == 2
 
     partida._actualizar(2.9)
     assert partida.juego_terminado is True
@@ -416,6 +417,8 @@ def test_reinicio_automatico_conserva_puntuacion_y_acelera_moviles(
     assert partida.nivel_completado is False
     assert partida.puntuacion == 500 + 10 * juego.PUNTOS_POR_SEGUNDO
     assert partida.vidas == 2
+    assert partida.nivel == 2
+    assert partida.nivel_completado_numero == 0
     assert partida.tiempo_restante == juego.TIEMPO_INICIAL
     assert partida.multiplicador_velocidad_moviles == pytest.approx(juego.FACTOR_VELOCIDAD_MOVILES)
 
@@ -494,6 +497,8 @@ def test_hh_avanza_y_termina_nivel_al_tocar_k(pygame_display, monkeypatch, tmp_p
     assert partida.nivel_completado is True
     assert partida.tiempo_restante == 0.0
     assert partida.tiempo_reinicio == juego.ESPERA_REINICIO_NIVEL
+    assert partida.nivel == 2
+    assert partida.nivel_completado_numero == 1
 
 
 def test_hh_colision_con_finish_provoca_game_over(pygame_display, monkeypatch, tmp_path):
@@ -1189,8 +1194,7 @@ def test_cronometro_regresivo_detiene_juego(pygame_display, monkeypatch, tmp_pat
     hud_sin_digitos = pygame.Surface((juego.ANCHO, juego.ALTO), pygame.SRCALPHA)
     partida._dibujar_cronometro(hud_sin_digitos)
     partida._dibujar_puntuacion(hud_sin_digitos)
-    assert hud_sin_digitos.get_bounding_rect().bottom <= juego.ALTO
-    assert not hud_sin_digitos.get_bounding_rect().width == 0
+    assert hud_sin_digitos.get_bounding_rect().width == 0
 
     partida._actualizar(1.0)
     assert partida.tiempo_restante == juego.TIEMPO_INICIAL - 1.0
@@ -1254,10 +1258,38 @@ def test_record_persistente_y_hud_top(pygame_display, monkeypatch, tmp_path):
 
     recargada = juego.Juego("test")
     assert recargada.record == 570
+    assert recargada.nivel == 1
     assert len(recargada.frames_alfabeto) == 26
+    assert len(recargada.frames_simbolos) == 5
+    assert [frame.get_size() for frame in recargada.frames_simbolos] == [(32, 16)] * 5
     letra_t = recargada._frame_letra_hud("T", (255, 255, 255))
     assert letra_t is not None
     assert letra_t.get_size() == recargada.frames_numeros[0].get_size()
+    simbolo = recargada._frame_simbolo_hud("!", (255, 255, 255))
+    assert simbolo is not None
+    assert simbolo.get_size() == (32, 16)
+    simbolo_media = recargada._frame_simbolo_hud("!", (255, 255, 255), 0.5)
+    assert simbolo_media is not None
+    assert simbolo_media.get_size() == (16, 8)
+    assert recargada._frame_simbolo_hud("?", (255, 255, 255)) is not None
+
+    letra_t_media = recargada._frame_letra_hud("T", (255, 255, 255), 0.5)
+    assert letra_t_media is not None
+    assert letra_t_media.get_size() == (16, 8)
+    piezas_f1 = recargada._piezas_texto_alfabeto("F1", (255, 255, 255), 0.5)
+    assert [ancho for _, ancho in piezas_f1] == [16, 16]
+    piezas_simbolos = recargada._piezas_texto_alfabeto("!()/?", (255, 255, 255))
+    assert all(ancho > 0 for _, ancho in piezas_simbolos)
+    piezas_confirmacion = recargada._piezas_texto_alfabeto("ARE YOU SURE? (Y/N)", (255, 255, 255))
+    assert all(ancho > 0 for _, ancho in piezas_confirmacion)
+    pantalla_ayuda = pygame.Surface((juego.ANCHO, juego.ALTO), pygame.SRCALPHA)
+    recargada._dibujar_ayuda(pantalla_ayuda)
+
+    hud_nivel = pygame.Surface((juego.ANCHO, juego.ALTO), pygame.SRCALPHA)
+    recargada._dibujar_nivel(hud_nivel)
+    rect_nivel = hud_nivel.get_bounding_rect()
+    assert rect_nivel.centerx == juego.ANCHO // 2
+    assert rect_nivel.bottom <= juego.ALTO_FRANJA_HUD
 
     hud = pygame.Surface((juego.ANCHO, juego.ALTO), pygame.SRCALPHA)
     recargada._dibujar_record(hud)
@@ -1265,6 +1297,61 @@ def test_record_persistente_y_hud_top(pygame_display, monkeypatch, tmp_path):
     assert rect.width > 0
     assert rect.bottom <= juego.ALTO_FRANJA_HUD
     assert rect.right <= juego.ANCHO
+
+
+def test_escape_pide_confirmacion_de_salida(pygame_display, monkeypatch, tmp_path):
+    k_gif = _crear_gif(tmp_path / "k.gif", tamano=(32, 64))
+    bloques = {
+        "1": {
+            "letra": "K",
+            "tipo": "Player One",
+            "color": [255, 0, 0],
+            "imagen": str(k_gif),
+            "redimensionar": False,
+            "colisionable": True,
+        }
+    }
+    _escribir_proyecto(bloques)
+
+    matriz = [[VACIO for _ in range(COLS)] for _ in range(FILAS)]
+    matriz[0][0] = 1
+    niveles = tmp_path / "niveles"
+    niveles.mkdir()
+    _escribir_nivel(niveles / "test.json", matriz)
+
+    monkeypatch.setattr(juego, "NIVELES_DIR", niveles)
+    monkeypatch.setattr(juego, "SPRITE_REPOSO", k_gif)
+    monkeypatch.setattr(juego, "SPRITE_CARRERA", k_gif)
+    monkeypatch.setattr(juego, "SPRITE_SALTO", k_gif)
+    monkeypatch.setattr(juego, "SPRITE_AGACHADO", k_gif)
+    monkeypatch.setattr(juego, "SONIDOS_DIR", tmp_path / "sounds")
+
+    partida = juego.Juego("test")
+    pygame.event.clear()
+    pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_ESCAPE))
+    partida._manejar_eventos()
+    assert partida.confirmando_salida is True
+    assert partida.corriendo is True
+
+    tiempo = partida.tiempo_restante
+    partida._actualizar(1.0)
+    assert partida.tiempo_restante == tiempo
+
+    velo = pygame.Surface((juego.ANCHO, juego.ALTO), pygame.SRCALPHA)
+    partida._dibujar_confirmacion_salida(velo)
+    assert velo.get_bounding_rect().width > 0
+
+    pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_n))
+    partida._manejar_eventos()
+    assert partida.confirmando_salida is False
+    assert partida.corriendo is True
+
+    pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_ESCAPE))
+    partida._manejar_eventos()
+    assert partida.confirmando_salida is True
+    pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_y))
+    partida._manejar_eventos()
+    assert partida.corriendo is False
 
 
 def test_finish_termina_nivel_y_suma_tiempo(pygame_display, monkeypatch, tmp_path):
@@ -1315,6 +1402,20 @@ def test_finish_termina_nivel_y_suma_tiempo(pygame_display, monkeypatch, tmp_pat
     assert partida.nivel_completado is True
     assert partida.puntuacion == 11 * juego.PUNTOS_POR_SEGUNDO
     assert partida.tiempo_restante == 10.2
+    assert partida.nivel == 2
+    assert partida.nivel_completado_numero == 1
+
+    mensaje = pygame.Surface((juego.ANCHO, juego.ALTO), pygame.SRCALPHA)
+    partida._dibujar_nivel_completado(mensaje)
+    rect_mensaje = mensaje.get_bounding_rect()
+    assert rect_mensaje.width > 0
+    assert abs(rect_mensaje.centerx - juego.ANCHO // 2) <= juego.TAM_BLOQUE // 4
+
+    partida.juego_terminado = False
+    partida.nivel = 99
+    partida._terminar_nivel()
+    assert partida.nivel == 99
+    assert partida.nivel_completado_numero == 99
 
 
 def test_estado_de_pantalla_persiste_al_volver(pygame_display, monkeypatch, tmp_path):
